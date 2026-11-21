@@ -235,7 +235,11 @@ class DesktopShell {
     window
       ..title = 'Tome'
       ..titleBarStyle = wm.TitleBarStyle.hidden
-      ..isWindowControlButtonsVisible = true
+      // No minimize/maximize/close: Esc, the hotkey, click-away and the tray
+      // already hide the popup, and edges still resize it. This is enough
+      // on macOS and Linux; on Windows the runner strips the button styles
+      // (windows/runner/win32_window.cpp), which this setting doesn't.
+      ..isWindowControlButtonsVisible = false
       ..minimumSize = wm.SizeToNative(const Size(600, 400)).toNative()
       ..isAlwaysOnTop = true
       ..isVisibleInTaskbar = false;

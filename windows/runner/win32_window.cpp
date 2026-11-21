@@ -18,6 +18,15 @@ namespace {
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
+/// Tome is a popup without minimize, maximize and close buttons. With the
+/// title bar hidden and Mica extending the frame over the window, Windows
+/// still paints these buttons when the window has the styles below, but
+/// they never get the clicks. Without them it paints none. The window stays
+/// resizable (WS_THICKFRAME) and keeps its shadow and rounded corners
+/// (WS_CAPTION).
+constexpr LONG_PTR kCaptionButtonStyles =
+    WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
 
@@ -127,7 +136,8 @@ bool Win32Window::Create(const std::wstring& title,
   double scale_factor = dpi / 96.0;
 
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+      window_class, title.c_str(),
+      WS_OVERLAPPEDWINDOW & ~static_cast<DWORD>(kCaptionButtonStyles),
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
       Scale(size.width, scale_factor), Scale(size.height, scale_factor),
       nullptr, nullptr, GetModuleHandle(nullptr), this);
@@ -150,6 +160,13 @@ LRESULT CALLBACK Win32Window::WndProc(HWND const window,
                                       UINT const message,
                                       WPARAM const wparam,
                                       LPARAM const lparam) noexcept {
+  // The window plugin rewrites the style when it applies title bar settings,
+  // which brings the caption buttons back. Strip them from every change.
+  if (message == WM_STYLECHANGING && static_cast<int>(wparam) == GWL_STYLE) {
+    auto style = reinterpret_cast<STYLESTRUCT*>(lparam);
+    style->styleNew &= ~static_cast<DWORD>(kCaptionButtonStyles);
+  }
+
   if (message == WM_NCCREATE) {
     auto window_struct = reinterpret_cast<CREATESTRUCT*>(lparam);
     SetWindowLongPtr(window, GWLP_USERDATA,

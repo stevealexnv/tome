@@ -180,22 +180,40 @@ class TomeHomeState extends State<TomeHome> {
       _move(-8);
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.escape && event is KeyDownEvent) {
-      if (_stack.isNotEmpty) {
-        setState(_stack.removeLast);
-      } else if (_controller.text.isNotEmpty) {
-        _controller.clear();
-        _runQuery('');
-      } else {
-        widget.onEscape?.call();
-      }
-      return KeyEventResult.handled;
-    }
     return KeyEventResult.ignored;
+  }
+
+  /// Esc, from anywhere in the page: back out of a detail page, then clear
+  /// the search, then hide the popup.
+  KeyEventResult _onPageKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.escape) {
+      return KeyEventResult.ignored;
+    }
+    if (_stack.isNotEmpty) {
+      setState(_stack.removeLast);
+    } else if (_controller.text.isNotEmpty) {
+      _controller.clear();
+      _runQuery('');
+    } else {
+      widget.onEscape?.call();
+    }
+    _focus.requestFocus();
+    return KeyEventResult.handled;
   }
 
   @override
   Widget build(BuildContext context) {
+    // Sees key events from whatever has focus inside the page, not just
+    // the search box. Never takes focus itself.
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _onPageKey,
+      child: _buildPage(context),
+    );
+  }
+
+  Widget _buildPage(BuildContext context) {
     final search = _buildSearchColumn(context);
     if (!_isWide) return Scaffold(body: SafeArea(child: search));
 
@@ -240,6 +258,9 @@ class TomeHomeState extends State<TomeHome> {
             controller: _controller,
             focusNode: _focus,
             autofocus: true,
+            // Clicking elsewhere in the popup keeps the search focused, like
+            // a launcher: typing always searches, and Esc always works.
+            onTapOutside: (_) {},
             onChanged: _runQuery,
             onSubmitted: (_) {
               final c = _current;
@@ -373,9 +394,18 @@ class _DetailPage extends StatelessWidget {
       EntryKind.item => data.items[ref.key]?.name,
       EntryKind.ability => data.abilities[ref.key]?.name,
     };
-    return Scaffold(
-      appBar: AppBar(title: Text(title ?? '')),
-      body: DetailView(data: data, ref: ref, onOpen: onOpen),
+    // Narrow layout: Esc goes back, like it does in the wide detail pane.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop(),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: AppBar(title: Text(title ?? '')),
+          body: DetailView(data: data, ref: ref, onOpen: onOpen),
+        ),
+      ),
     );
   }
 }
