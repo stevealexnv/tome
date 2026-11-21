@@ -351,7 +351,7 @@ class _DataSectionState extends State<_DataSection> {
       _checking = false;
       _status = after;
       if (changed) {
-        _result = 'Updated to the latest data.';
+        _result = after.patch == null ? 'Updated to the latest data.' : 'Updated to patch ${after.patch} data.';
       } else if (after.lastChecked != null && after.lastChecked != before) {
         _result = 'Already up to date.';
       } else {
@@ -374,9 +374,8 @@ class _DataSectionState extends State<_DataSection> {
               Text(
                 s == null
                     ? 'Loading…'
-                    : s.usingDownloaded
-                        ? 'Downloaded ${_formatDate(s.lastUpdated)}'
-                        : 'Using the copy bundled with Tome',
+                    : '${s.patch != null ? 'Patch ${s.patch} · ' : ''}'
+                        '${s.usingDownloaded ? 'Downloaded ${_formatDate(s.lastUpdated)}' : 'Bundled with Tome'}',
                 style: t.bodySmall,
               ),
               Text('Last checked ${_formatDate(s?.lastChecked)}. Tome checks once a day.', style: t.bodySmall),

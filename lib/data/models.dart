@@ -322,16 +322,45 @@ class ItemData {
 
 // ----------------------------------------------------------------- GameData
 
+/// The newest patch name ("7.42") in dotaconstants' patch.json, a list of
+/// {name, date, id}. Major patches only: letter patches aren't listed.
+String? latestPatch(Object? patchJson) {
+  if (patchJson is! List) return null;
+  String? best;
+  var bestId = -1;
+  for (final p in patchJson) {
+    if (p is! Map) continue;
+    final id = (p['id'] as num?)?.toInt() ?? -1;
+    final name = p['name'];
+    if (name is String && id > bestId) {
+      best = name;
+      bestId = id;
+    }
+  }
+  return best;
+}
+
 class GameData {
   GameData({
     required this.heroes,
     required this.items,
     required this.abilities,
+    this.patch,
   });
 
   final Map<String, HeroData> heroes;
   final Map<String, ItemData> items;
   final Map<String, AbilityData> abilities;
+
+  /// The game patch this data is for, like "7.42". Null if unknown.
+  final String? patch;
+
+  /// Every image URL the UI can show, for prefetching.
+  Iterable<String> get imageUrls => <String?>[
+        for (final h in heroes.values) ...[h.img, h.icon],
+        for (final i in items.values) i.img,
+        for (final a in abilities.values) a.img,
+      ].nonNulls;
 
   /// Builds everything from the four raw dotaconstants JSON maps.
   factory GameData.fromRaw({
@@ -339,6 +368,7 @@ class GameData {
     required Map<String, dynamic> itemsJson,
     required Map<String, dynamic> abilitiesJson,
     required Map<String, dynamic> heroAbilitiesJson,
+    Object? patchJson,
   }) {
     final heroes = <String, HeroData>{};
     for (final v in heroesJson.values) {
@@ -405,7 +435,7 @@ class GameData {
       }
     }
 
-    return GameData(heroes: heroes, items: items, abilities: abilities);
+    return GameData(heroes: heroes, items: items, abilities: abilities, patch: latestPatch(patchJson));
   }
 }
 

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'data/image_store.dart';
 import 'data/models.dart';
 import 'data/repository.dart';
 import 'desktop/desktop_shell.dart';
@@ -9,6 +10,7 @@ import 'settings/settings_store.dart';
 import 'ui/home_view.dart';
 import 'ui/settings_page.dart';
 import 'ui/theme.dart';
+import 'ui/widgets.dart' show StoredImage;
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -61,6 +63,13 @@ class _TomeAppState extends State<TomeApp> {
       ?..onShown = (() => _homeKey.currentState?.resume())
       ..onHiding = (() => _homeKey.currentState?.saveState())
       ..onOpenSettings = _openSettings;
+    // Redrawn art replaced on disk: drop the old copy from memory, so the
+    // new one shows the next time the image is built.
+    ImageStore.instance.onReplaced = (urls) {
+      for (final url in urls) {
+        PaintingBinding.instance.imageCache.evict(StoredImage(url));
+      }
+    };
     _load();
   }
 
@@ -96,10 +105,15 @@ class _TomeAppState extends State<TomeApp> {
         _index = index;
         _error = null;
       });
+      // Keep every image on disk, so the next start (and offline use) never
+      // waits on the CDN. After a data update (new patch, letter patch or
+      // data fix) saved images are also checked for redrawn art.
+      ImageStore.instance.refresh(data.imageUrls, dataChanged: afterUpdate);
       if (afterUpdate) {
-        _messenger.currentState?.showSnackBar(
-          const SnackBar(content: Text('Updated to the latest patch data')),
-        );
+        final patch = data.patch;
+        _messenger.currentState?.showSnackBar(SnackBar(
+          content: Text(patch == null ? 'Updated to the latest data' : 'Updated to patch $patch data'),
+        ));
       } else {
         _checkForUpdates();
       }

@@ -1,8 +1,38 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 
+import '../data/image_store.dart';
 import 'theme.dart';
 
-/// Network image from Valve's CDN with a quiet placeholder when offline.
+/// Loads a CDN image through [ImageStore], so it comes from disk once saved.
+/// Equal for equal URLs, so Flutter's memory cache still applies on top.
+class StoredImage extends ImageProvider<StoredImage> {
+  const StoredImage(this.url);
+  final String url;
+
+  @override
+  Future<StoredImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(StoredImage key, ImageDecoderCallback decode) =>
+      MultiFrameImageStreamCompleter(codec: _load(decode), scale: 1.0, debugLabel: url);
+
+  Future<ui.Codec> _load(ImageDecoderCallback decode) async {
+    final bytes = await ImageStore.instance.bytes(url);
+    return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+  }
+
+  @override
+  bool operator ==(Object other) => other is StoredImage && other.url == url;
+
+  @override
+  int get hashCode => url.hashCode;
+}
+
+/// Game image, saved to disk after the first load, with a quiet placeholder
+/// when it can't be had.
 class GameImage extends StatelessWidget {
   const GameImage(this.url, {super.key, required this.width, required this.height, this.radius = 6});
 
@@ -25,8 +55,8 @@ class GameImage extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
       child: url == null
           ? placeholder
-          : Image.network(
-              url!,
+          : Image(
+              image: StoredImage(url!),
               width: width,
               height: height,
               fit: BoxFit.cover,

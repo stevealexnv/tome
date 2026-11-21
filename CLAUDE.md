@@ -16,6 +16,7 @@ Fast, offline Dota 2 reference app: press a global hotkey, type a few letters, g
 | `lib/main.dart` | Loads settings, starts the desktop shell, loads data, opens Settings |
 | `lib/data/models.dart` | Parses dotaconstants JSON (heroes, items, abilities, hero_abilities). Pure Dart |
 | `lib/data/repository.dart` | Bundled data in `assets/data/`, downloaded updates in the app support folder, daily update check |
+| `lib/data/image_store.dart` | Disk cache for CDN images (`images/` in the app support folder). `refresh()` downloads missing ones after each data load, and re-checks saved ones with If-Modified-Since (file mtime = CDN Last-Modified; the CDN ignores ETags) after a data update or every 30 days. Empty file = CDN 404. Tested in `test/image_store_test.dart` |
 | `lib/search/search_index.dart` | In-memory typo-tolerant search with community aliases (`itemAliases`). Pure Dart, tested in `test/widget_test.dart` |
 | `lib/ui/` | Theme, home (search list + detail pane), detail views, settings page |
 | `lib/settings/` | `settings.json` store and the controller the settings page uses |
@@ -28,7 +29,7 @@ Fast, offline Dota 2 reference app: press a global hotkey, type a few letters, g
 - window_manager 0.7 and tray_manager 0.9 use the native API (built on nativeapi). Do not import their `legacy.dart`; it is deprecated and will be removed. Native objects (TrayIcon, Menu, MenuItem) must stay referenced or they disappear.
 - Track window visibility with `DesktopShell._visible`, not `window.isVisible`: the native answer can be stale while the window is losing focus, which broke click-away hiding before.
 - The global hotkey uses one fixed identifier (`tome-toggle`), so registering a new one replaces the old. Default: Ctrl+Shift+Space. If registration fails, keep the old one working and tell the user.
-- Game data comes from github.com/odota/dotaconstants (`build/*.json`). Hero facets are all marked deprecated in the current data, so they are not shown.
+- Game data comes from github.com/odota/dotaconstants (`build/*.json`). `patch.json` gives the patch number shown in the app; it lists major patches only, so updates are triggered by any change in the data, not by the patch number (letter patches and data fixes change the data too). Hero facets are all marked deprecated in the current data, so they are not shown.
 - Ground rule: Tome never reads the Dota 2 client, its memory or live match data (Valve bans for that). Public data only.
 - Keep `appVersion` in `lib/app_info.dart` in step with `version:` in `pubspec.yaml`.
 
