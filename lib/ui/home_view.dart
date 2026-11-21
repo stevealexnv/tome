@@ -16,6 +16,7 @@ class TomeHome extends StatefulWidget {
     required this.index,
     this.onEscape,
     this.footer,
+    this.onOpenSettings,
   });
 
   final GameData data;
@@ -24,6 +25,9 @@ class TomeHome extends StatefulWidget {
   /// Called when Esc is pressed with nothing left to clear (hides the popup).
   final VoidCallback? onEscape;
   final String? footer;
+
+  /// Shows the gear button in the footer when set.
+  final VoidCallback? onOpenSettings;
 
   @override
   State<TomeHome> createState() => TomeHomeState();
@@ -89,6 +93,8 @@ class TomeHomeState extends State<TomeHome> {
   /// off (same query, results, selected entry, open detail page, and the
   /// cursor where it was).
   void resume() {
+    // If Settings is open on top, leave the focus there.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
     _focus.requestFocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -279,12 +285,24 @@ class TomeHomeState extends State<TomeHome> {
                 ),
               ),
       ),
-      if (widget.footer != null)
+      if (widget.footer != null || widget.onOpenSettings != null)
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+          padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
           decoration: const BoxDecoration(border: Border(top: BorderSide(color: TomeColors.border))),
-          child: Text(widget.footer!, style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+          child: Row(children: [
+            Expanded(
+              child: Text(widget.footer ?? '', style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            if (widget.onOpenSettings != null)
+              IconButton(
+                onPressed: widget.onOpenSettings,
+                tooltip: 'Settings',
+                iconSize: 18,
+                color: TomeColors.textMuted,
+                icon: const Icon(Icons.settings_outlined),
+              ),
+          ]),
         ),
     ]);
   }

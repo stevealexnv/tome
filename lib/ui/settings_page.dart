@@ -1,0 +1,440 @@
+import 'package:flutter/services.dart';
+import 'package:hotkey_manager/hotkey_manager.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../app_info.dart';
+import '../data/repository.dart';
+import '../desktop/desktop_shell.dart';
+import '../settings/settings_controller.dart';
+import 'theme.dart';
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key, required this.controller});
+
+  final SettingsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop(),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Settings'),
+            backgroundColor: TomeColors.background,
+          ),
+          body: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => ListView(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+              children: [
+                if (controller.isDesktop) ...[
+                  const _Heading('Shortcut'),
+                  _HotKeySection(controller: controller),
+                  const _Heading('Window'),
+                  _SwitchRow(
+                    title: 'Hide when clicking away',
+                    subtitle: 'Tome hides when another window gets focus, like a launcher.',
+                    value: controller.hideOnBlur,
+                    onChanged: controller.setHideOnBlur,
+                  ),
+                  if (controller.supportsStartWithWindows)
+                    _SwitchRow(
+                      title: 'Start with Windows',
+                      subtitle: 'Starts quietly in the tray when you sign in, so the shortcut always works.',
+                      value: controller.startsWithWindows,
+                      onChanged: controller.setStartsWithWindows,
+                    ),
+                ],
+                const _Heading('Game data'),
+                _DataSection(controller: controller),
+                const _Heading('About'),
+                const _AboutSection(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 24, bottom: 8),
+        child: Text(text.toUpperCase(), style: Theme.of(context).textTheme.labelSmall),
+      );
+}
+
+class _Card extends StatelessWidget {
+  const _Card({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: TomeColors.surface,
+          border: Border.all(color: TomeColors.border),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: child,
+      );
+}
+
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({required this.title, required this.subtitle, required this.value, required this.onChanged});
+
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => _Card(
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+            ]),
+          ),
+          const SizedBox(width: 16),
+          Switch(value: value, onChanged: onChanged),
+        ]),
+      );
+}
+
+// ------------------------------------------------------------------ Hotkey
+
+class _HotKeySection extends StatefulWidget {
+  const _HotKeySection({required this.controller});
+  final SettingsController controller;
+
+  @override
+  State<_HotKeySection> createState() => _HotKeySectionState();
+}
+
+class _HotKeySectionState extends State<_HotKeySection> {
+  bool _recording = false;
+  bool _saving = false;
+  String? _message;
+  bool _messageIsError = false;
+
+  /// Modifiers held so far, shown while recording ("Ctrl+Shift+…").
+  String _preview = '';
+
+  static final _modifierKeys = <PhysicalKeyboardKey>{
+    PhysicalKeyboardKey.controlLeft, PhysicalKeyboardKey.controlRight,
+    PhysicalKeyboardKey.shiftLeft, PhysicalKeyboardKey.shiftRight,
+    PhysicalKeyboardKey.altLeft, PhysicalKeyboardKey.altRight,
+    PhysicalKeyboardKey.metaLeft, PhysicalKeyboardKey.metaRight,
+    PhysicalKeyboardKey.capsLock, PhysicalKeyboardKey.fn,
+  };
+
+  @override
+  void dispose() {
+    // Leaving the page mid-recording: put the current shortcut back.
+    if (_recording) {
+      _stopRecording();
+      widget.controller.resumeHotKey();
+    }
+    super.dispose();
+  }
+
+  Future<void> _startRecording() async {
+    await widget.controller.pauseHotKey();
+    HardwareKeyboard.instance.addHandler(_onKey);
+    setState(() {
+      _recording = true;
+      _preview = '';
+      _message = null;
+    });
+  }
+
+  void _stopRecording() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _recording = false;
+  }
+
+  Future<void> _cancel() async {
+    _stopRecording();
+    await widget.controller.resumeHotKey();
+    if (mounted) setState(() {});
+  }
+
+  List<HotKeyModifier> _heldModifiers() {
+    final pressed = HardwareKeyboard.instance.physicalKeysPressed;
+    return [
+      for (final m in const [HotKeyModifier.control, HotKeyModifier.alt, HotKeyModifier.shift, HotKeyModifier.meta])
+        if (m.physicalKeys.any(pressed.contains)) m,
+    ];
+  }
+
+  /// Returns true to swallow every key while recording.
+  bool _onKey(KeyEvent event) {
+    if (event is KeyUpEvent) {
+      if (mounted) setState(() => _preview = _describeModifiers(_heldModifiers()));
+      return true;
+    }
+    final key = event.physicalKey;
+    final mods = _heldModifiers();
+
+    if (key == PhysicalKeyboardKey.escape && mods.isEmpty) {
+      _cancel();
+      return true;
+    }
+    if (_modifierKeys.contains(key)) {
+      setState(() => _preview = _describeModifiers(mods));
+      return true;
+    }
+    // A shortcut needs a modifier, except the function keys F1–F24.
+    final isFunctionKey = RegExp(r'^F\d{1,2}$').hasMatch(event.logicalKey.keyLabel);
+    if (mods.isEmpty && !isFunctionKey) {
+      setState(() {
+        _message = 'Hold Ctrl, Alt, Shift or Win together with a key.';
+        _messageIsError = true;
+      });
+      return true;
+    }
+
+    _stopRecording();
+    _apply(HotKey(key: key, modifiers: mods, scope: HotKeyScope.system));
+    return true;
+  }
+
+  String _describeModifiers(List<HotKeyModifier> mods) => [
+        if (mods.contains(HotKeyModifier.control)) 'Ctrl',
+        if (mods.contains(HotKeyModifier.alt)) 'Alt',
+        if (mods.contains(HotKeyModifier.shift)) 'Shift',
+        if (mods.contains(HotKeyModifier.meta)) 'Win',
+      ].map((m) => '$m+').join();
+
+  Future<void> _apply(HotKey hotKey) async {
+    setState(() => _saving = true);
+    final error = await widget.controller.changeHotKey(hotKey);
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _message = error ?? 'Saved. Press ${widget.controller.hotKeyLabel} anywhere to open Tome.';
+      _messageIsError = error != null;
+    });
+  }
+
+  Future<void> _reset() async {
+    setState(() => _saving = true);
+    await widget.controller.resetHotKey();
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _message = 'Back to ${widget.controller.hotKeyLabel}.';
+      _messageIsError = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final current = widget.controller.hotKeyLabel ?? '';
+    final isDefault = current == DesktopShell.describeHotKey(DesktopShell.defaultHotKey);
+
+    return _Card(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Open Tome from anywhere', style: t.titleMedium),
+        const SizedBox(height: 4),
+        Text('Works in other apps and in game (windowed or borderless).', style: t.bodySmall),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(
+            child: _recording
+                ? Text(
+                    _preview.isEmpty ? 'Press the new shortcut…  (Esc to cancel)' : '$_preview…',
+                    style: const TextStyle(color: TomeColors.gold, fontWeight: FontWeight.w600),
+                  )
+                : _KeyCaps(label: current),
+          ),
+          if (_saving)
+            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+          else if (_recording)
+            TextButton(onPressed: _cancel, child: const Text('Cancel'))
+          else ...[
+            if (!isDefault) TextButton(onPressed: _reset, child: const Text('Reset')),
+            const SizedBox(width: 4),
+            FilledButton(onPressed: _startRecording, child: const Text('Change')),
+          ],
+        ]),
+        if (_message != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _message!,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: _messageIsError ? TomeColors.accent : TomeColors.agility,
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// "Ctrl" "Shift" "Space" drawn as keyboard keys.
+class _KeyCaps extends StatelessWidget {
+  const _KeyCaps({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final keys = label.isEmpty ? const <String>[] : label.split('+');
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final k in keys)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: TomeColors.surfaceHigh,
+            borderRadius: BorderRadius.circular(6),
+            border: const Border(
+              top: BorderSide(color: TomeColors.border),
+              left: BorderSide(color: TomeColors.border),
+              right: BorderSide(color: TomeColors.border),
+              bottom: BorderSide(color: TomeColors.border, width: 3),
+            ),
+          ),
+          child: Text(k, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        ),
+    ]);
+  }
+}
+
+// --------------------------------------------------------------- Game data
+
+class _DataSection extends StatefulWidget {
+  const _DataSection({required this.controller});
+  final SettingsController controller;
+
+  @override
+  State<_DataSection> createState() => _DataSectionState();
+}
+
+class _DataSectionState extends State<_DataSection> {
+  DataStatus? _status;
+  bool _checking = false;
+  String? _result;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final s = await widget.controller.dataStatus();
+    if (mounted) setState(() => _status = s);
+  }
+
+  Future<void> _checkNow() async {
+    final before = _status?.lastChecked;
+    setState(() {
+      _checking = true;
+      _result = null;
+    });
+    final changed = await widget.controller.checkForUpdatesNow();
+    final after = await widget.controller.dataStatus();
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _status = after;
+      if (changed) {
+        _result = 'Updated to the latest data.';
+      } else if (after.lastChecked != null && after.lastChecked != before) {
+        _result = 'Already up to date.';
+      } else {
+        _result = "Couldn't reach GitHub. Check your connection and try again.";
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final s = _status;
+    return _Card(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Heroes, items and abilities', style: t.titleMedium),
+              const SizedBox(height: 4),
+              Text(
+                s == null
+                    ? 'Loading…'
+                    : s.usingDownloaded
+                        ? 'Downloaded ${_formatDate(s.lastUpdated)}'
+                        : 'Using the copy bundled with Tome',
+                style: t.bodySmall,
+              ),
+              Text('Last checked ${_formatDate(s?.lastChecked)}. Tome checks once a day.', style: t.bodySmall),
+            ]),
+          ),
+          const SizedBox(width: 16),
+          if (_checking)
+            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+          else
+            OutlinedButton(onPressed: _checkNow, child: const Text('Check now')),
+        ]),
+        if (_result != null) ...[
+          const SizedBox(height: 10),
+          Text(_result!, style: const TextStyle(fontSize: 12.5, color: TomeColors.textMuted)),
+        ],
+      ]),
+    );
+  }
+}
+
+String _formatDate(DateTime? d) {
+  if (d == null) return 'never';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final local = d.toLocal();
+  final hh = local.hour.toString().padLeft(2, '0');
+  final mm = local.minute.toString().padLeft(2, '0');
+  return '${local.day} ${months[local.month - 1]} ${local.year}, $hh:$mm';
+}
+
+// ------------------------------------------------------------------- About
+
+class _AboutSection extends StatelessWidget {
+  const _AboutSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return _Card(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Tome $appVersion', style: t.titleMedium),
+        const SizedBox(height: 6),
+        Text('Instant search for Dota 2 heroes, items and abilities.', style: t.bodySmall),
+        const SizedBox(height: 10),
+        Text(
+          'Game data from the open-source dotaconstants project (github.com/odota/dotaconstants). '
+          'Images load from Valve\'s servers.',
+          style: t.bodySmall,
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Tome is a fan-made tool and is not affiliated with or endorsed by Valve. '
+          'Dota 2 is a trademark of Valve Corporation.',
+          style: t.bodySmall,
+        ),
+      ]),
+    );
+  }
+}

@@ -8,6 +8,20 @@ import 'package:path_provider/path_provider.dart';
 
 import 'models.dart';
 
+/// What the settings page shows about the game data.
+class DataStatus {
+  const DataStatus({required this.usingDownloaded, this.lastUpdated, this.lastChecked});
+
+  /// False while Tome still uses the copy bundled with the app.
+  final bool usingDownloaded;
+
+  /// When newer data was last downloaded.
+  final DateTime? lastUpdated;
+
+  /// When Tome last asked GitHub for new data.
+  final DateTime? lastChecked;
+}
+
 /// Loads game data. Uses downloaded patch data when present, otherwise the
 /// copy bundled in assets/data. Updates come from the dotaconstants repo.
 class DataRepository {
@@ -82,11 +96,37 @@ class DataRepository {
           await File('${dir.path}${Platform.pathSeparator}$f.json')
               .writeAsString(fresh[f]!);
         }
+        await File('${dir.path}${Platform.pathSeparator}last_update')
+            .writeAsString(DateTime.now().toIso8601String());
       }
       await stamp.writeAsString(DateTime.now().toIso8601String());
       return changed;
     } catch (_) {
       return false; // offline or GitHub unreachable: keep current data
+    }
+  }
+
+  Future<DataStatus> status() async {
+    try {
+      final dir = await _dataDir();
+      Future<DateTime?> stamp(String name) async {
+        final f = File('${dir.path}${Platform.pathSeparator}$name');
+        return await f.exists() ? DateTime.tryParse(await f.readAsString()) : null;
+      }
+
+      var downloaded = true;
+      for (final f in _files) {
+        if (!await File('${dir.path}${Platform.pathSeparator}$f.json').exists()) {
+          downloaded = false;
+        }
+      }
+      return DataStatus(
+        usingDownloaded: downloaded,
+        lastUpdated: await stamp('last_update'),
+        lastChecked: await stamp('last_check'),
+      );
+    } catch (_) {
+      return const DataStatus(usingDownloaded: false);
     }
   }
 }

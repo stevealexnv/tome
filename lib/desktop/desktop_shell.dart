@@ -20,13 +20,58 @@ class DesktopShell {
   DesktopShell._();
   static final instance = DesktopShell._();
 
+  /// Every registration uses this id, so a new shortcut replaces the old one.
+  static const _hotKeyId = 'tome-toggle';
+
+  /// The shortcut used until the user picks another: Ctrl+Shift+Space.
+  static HotKey get defaultHotKey => HotKey(
+        identifier: _hotKeyId,
+        key: PhysicalKeyboardKey.space,
+        modifiers: [HotKeyModifier.control, HotKeyModifier.shift],
+        scope: HotKeyScope.system,
+      );
+
+  HotKey _hotKey = defaultHotKey;
+
   /// Global shortcut that opens the popup from anywhere, including in-game.
-  static final hotKey = HotKey(
-    key: PhysicalKeyboardKey.space,
-    modifiers: [HotKeyModifier.control, HotKeyModifier.shift],
-    scope: HotKeyScope.system,
-  );
-  static const hotKeyLabel = 'Ctrl+Shift+Space';
+  HotKey get hotKey => _hotKey;
+  String get hotKeyLabel => describeHotKey(_hotKey);
+
+  /// "Ctrl+Shift+Space" style text for a shortcut.
+  static String describeHotKey(HotKey hotKey) {
+    final mods = hotKey.modifiers ?? const <HotKeyModifier>[];
+    final parts = <String>[
+      if (mods.contains(HotKeyModifier.control)) 'Ctrl',
+      if (mods.contains(HotKeyModifier.alt)) 'Alt',
+      if (mods.contains(HotKeyModifier.shift)) 'Shift',
+      if (mods.contains(HotKeyModifier.meta)) Platform.isMacOS ? 'Cmd' : 'Win',
+      if (mods.contains(HotKeyModifier.fn)) 'Fn',
+      if (mods.contains(HotKeyModifier.capsLock)) 'Caps Lock',
+      _keyName(hotKey),
+    ];
+    return parts.join('+');
+  }
+
+  static String _keyName(HotKey hotKey) {
+    String? label;
+    try {
+      label = hotKey.logicalKey.keyLabel;
+    } catch (_) {
+      label = null;
+    }
+    if (label == ' ') return 'Space';
+    if (label != null && label.trim().isNotEmpty) {
+      return label.length == 1 ? label.toUpperCase() : label;
+    }
+    try {
+      return hotKey.physicalKey.debugName ?? 'Key';
+    } catch (_) {
+      return 'Key';
+    }
+  }
+
+  /// Called when the tray's Settings item is clicked (after showing the popup).
+  VoidCallback? onOpenSettings;
 
   /// Passed by the login entry so Tome starts quietly in the tray. The
   /// Windows runner checks for it too, so the window is never flashed.
@@ -57,15 +102,74 @@ class DesktopShell {
   /// The "Start with Windows" entry. Null where the OS doesn't support it.
   na.LaunchAtLogin? _launchAtLogin;
 
-  Future<void> init({bool startHidden = false}) async {
+  Future<void> init({bool startHidden = false, HotKey? hotKey, bool hideOnBlur = true}) async {
+    this.hideOnBlur = hideOnBlur;
     _initLaunchAtLogin();
     _initWindow(startHidden: startHidden);
-    _initTray();
 
-    // Clear registrations left over from a hot restart, then register.
+    // Clear registrations left over from a hot restart, then register the
+    // saved shortcut. If Windows refuses it now, fall back to the default.
     await hotKeyManager.unregisterAll();
-    await hotKeyManager.register(hotKey, keyDownHandler: (_) => toggle());
+    final preferred = hotKey == null ? defaultHotKey : _normalize(hotKey);
+    try {
+      await _register(preferred);
+      _hotKey = preferred;
+    } catch (e) {
+      debugPrint('Tome: could not register ${describeHotKey(preferred)}: $e');
+      try {
+        await _register(defaultHotKey);
+        _hotKey = defaultHotKey;
+      } catch (e) {
+        debugPrint('Tome: could not register the default hotkey either: $e');
+      }
+    }
+
+    _initTray(); // after the hotkey, so the menu shows the one in use
   }
+
+  HotKey _normalize(HotKey k) => HotKey(
+        identifier: _hotKeyId,
+        key: k.key,
+        modifiers: k.modifiers,
+        scope: HotKeyScope.system,
+      );
+
+  Future<void> _register(HotKey k) =>
+      hotKeyManager.register(k, keyDownHandler: (_) => toggle());
+
+  /// Switches to a new shortcut. Returns null on success, or a message to
+  /// show when Windows refuses it (the old shortcut then keeps working).
+  Future<String?> changeHotKey(HotKey next) async {
+    final candidate = _normalize(next);
+    await hotKeyManager.unregisterAll();
+    try {
+      await _register(candidate);
+      _hotKey = candidate;
+      _refreshTrayLabels();
+      return null;
+    } catch (e) {
+      debugPrint('Tome: could not register ${describeHotKey(candidate)}: $e');
+      try {
+        await _register(_hotKey);
+      } catch (_) {}
+      return '${describeHotKey(candidate)} is not available. '
+          'Another app may already be using it.';
+    }
+  }
+
+  /// Stops listening while a new shortcut is being recorded, so pressing
+  /// the current one doesn't hide the window mid-recording.
+  Future<void> pauseHotKey() => hotKeyManager.unregisterAll();
+
+  Future<void> resumeHotKey() async {
+    try {
+      await _register(_hotKey);
+    } catch (e) {
+      debugPrint('Tome: could not re-register the hotkey: $e');
+    }
+  }
+
+  bool get supportsStartWithWindows => _launchAtLogin != null;
 
   void _initLaunchAtLogin() {
     if (!na.LaunchAtLogin.isSupported()) return;
@@ -90,8 +194,12 @@ class DesktopShell {
     } else {
       entry.disable();
     }
+    _refreshStartupItem();
     return entry.isEnabled;
   }
+
+  /// Called by the tray checkbox; lets the settings page refresh too.
+  VoidCallback? onStartupChanged;
 
   void _initWindow({required bool startHidden}) {
     final window = wm.WindowManager.instance.getCurrent();
@@ -147,13 +255,12 @@ class DesktopShell {
       Platform.isWindows ? 'assets/tray/tray_icon.ico' : 'assets/tray/tray_icon.png',
     );
     if (image != null) icon.icon = image;
-    icon.setTooltip('Tome · $hotKeyLabel');
+    icon.setTooltip(_tooltip);
 
     final menu = tray.Menu.create();
-    final openItem = tray.MenuItem.createWithLabelAndType(
-      'Open Tome    $hotKeyLabel',
-      tray.MenuItemType.normal,
-    );
+    final openItem = tray.MenuItem.createWithLabelAndType(_openLabel, tray.MenuItemType.normal);
+    _openItem = openItem;
+    final settingsItem = tray.MenuItem.createWithLabelAndType('Settings…', tray.MenuItemType.normal);
     final quitItem = tray.MenuItem.createWithLabelAndType('Quit', tray.MenuItemType.normal);
     // Only offered where the OS supports a login entry.
     final startupItem = _launchAtLogin == null
@@ -167,16 +274,23 @@ class DesktopShell {
       quitItem.addListener((e) {
         if (e is tray.MenuItemClickedEvent) quit();
       });
-      menu
-        ..addItem(openItem)
-        ..addSeparator();
+      settingsItem?.addListener((e) {
+        if (e is tray.MenuItemClickedEvent) {
+          show().then((_) => onOpenSettings?.call());
+        }
+      });
+      menu.addItem(openItem);
+      if (settingsItem != null) menu.addItem(settingsItem);
+      menu.addSeparator();
       if (startupItem != null) {
+        _startupItem = startupItem;
         startupItem.state = _checkState(startsWithWindows);
         // A click doesn't tick the box by itself: flip the setting, then show
         // whatever state the OS actually ended up with.
         startupItem.addListener((e) {
           if (e is tray.MenuItemClickedEvent) {
-            startupItem.state = _checkState(setStartsWithWindows(!startsWithWindows));
+            setStartsWithWindows(!startsWithWindows); // also updates the tick
+            onStartupChanged?.call();
           }
         });
         menu
@@ -187,7 +301,7 @@ class DesktopShell {
       _trayMenu = menu;
       _menuItems
         ..clear()
-        ..addAll([openItem, quitItem, ?startupItem]);
+        ..addAll([openItem, quitItem, ?settingsItem, ?startupItem]);
       icon
         ..setContextMenu(menu)
         ..setContextMenuTrigger(tray.ContextMenuTrigger.rightClicked);
@@ -197,6 +311,22 @@ class DesktopShell {
       if (event is tray.TrayIconClickedEvent) show();
     });
     icon.setVisible(true);
+  }
+
+  tray.MenuItem? _openItem;
+  tray.MenuItem? _startupItem;
+
+  String get _tooltip => 'Tome · $hotKeyLabel';
+  String get _openLabel => 'Open Tome    $hotKeyLabel';
+
+  void _refreshTrayLabels() {
+    _trayIcon?.setTooltip(_tooltip);
+    _openItem?.label = _openLabel;
+  }
+
+  /// Keeps the tray checkbox in step when the setting changes elsewhere.
+  void _refreshStartupItem() {
+    _startupItem?.state = _checkState(startsWithWindows);
   }
 
   static tray.MenuItemState _checkState(bool on) =>
@@ -240,6 +370,8 @@ class DesktopShell {
       item.dispose();
     }
     _menuItems.clear();
+    _openItem = null;
+    _startupItem = null;
     // Closing the last window ends the app. If the platform can't close it,
     // exit directly.
     final closed = _window?.close() ?? false;
