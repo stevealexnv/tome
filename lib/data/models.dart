@@ -1,0 +1,414 @@
+// Data models for Tome, parsed from the dotaconstants JSON files.
+// Pure Dart (no Flutter imports) so it can run in a background isolate
+// and in plain unit tests.
+
+enum EntryKind { hero, item, ability }
+
+/// Identifies one hero, item or ability by its dotaconstants key.
+class EntryRef {
+  const EntryRef(this.kind, this.key);
+  final EntryKind kind;
+  final String key;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EntryRef && other.kind == kind && other.key == key;
+
+  @override
+  int get hashCode => Object.hash(kind, key);
+}
+
+const _cdnBase = 'https://cdn.cloudflare.steamstatic.com';
+
+/// Turns a dotaconstants image path into a full CDN URL.
+String? cdnUrl(String? path) {
+  if (path == null || path.isEmpty) return null;
+  return path.startsWith('http') ? path : '$_cdnBase$path';
+}
+
+/// dotaconstants mixes strings, numbers, lists and booleans for the same
+/// field. This flattens any of them into a list of strings.
+List<String> asStringList(Object? v) {
+  if (v == null || v is bool) return const [];
+  if (v is List) {
+    return v.where((e) => e != null && e is! bool).map((e) => '$e').toList();
+  }
+  final s = '$v'.trim();
+  return s.isEmpty ? const [] : [s];
+}
+
+/// "25 / 30 / 35" style display of a per-level value, or null if empty.
+String? joinLevels(Object? v) {
+  final l = asStringList(v);
+  if (l.isEmpty) return null;
+  // Collapse "0 / 0 / 0" and identical values to one value.
+  if (l.toSet().length == 1) return l.first;
+  return l.join(' / ');
+}
+
+String _titleCase(String s) {
+  final cleaned = s.replaceAll(':', '').replaceAll('_', ' ').trim().toLowerCase();
+  if (cleaned.isEmpty) return cleaned;
+  return cleaned
+      .split(' ')
+      .where((w) => w.isNotEmpty)
+      .map((w) => w[0].toUpperCase() + w.substring(1))
+      .join(' ');
+}
+
+class LabelValue {
+  const LabelValue(this.label, this.value);
+  final String label;
+  final String value;
+}
+
+// ---------------------------------------------------------------- Abilities
+
+class AbilityData {
+  AbilityData({
+    required this.key,
+    required this.name,
+    this.description,
+    this.lore,
+    this.img,
+    this.damageType,
+    this.piercesSpellImmunity,
+    this.dispellable,
+    this.cooldown,
+    this.manaCost,
+    this.behavior = const [],
+    this.targetTeam,
+    this.attribs = const [],
+    this.isInnate = false,
+    this.heroKey,
+  });
+
+  final String key;
+  final String name;
+  final String? description;
+  final String? lore;
+  final String? img;
+  final String? damageType;
+  final String? piercesSpellImmunity; // "Yes", "No", or a note
+  final String? dispellable;
+  final String? cooldown;
+  final String? manaCost;
+  final List<String> behavior;
+  final String? targetTeam;
+  final List<LabelValue> attribs;
+  final bool isInnate;
+
+  /// Set by the repository for abilities that belong to a hero.
+  String? heroKey;
+
+  static AbilityData? fromJson(String key, Map<String, dynamic> j) {
+    final name = j['dname'];
+    if (name is! String || name.isEmpty) return null;
+
+    final attribs = <LabelValue>[];
+    for (final a in (j['attrib'] as List? ?? const [])) {
+      if (a is! Map) continue;
+      if (a['generated'] == true) continue; // internal values, mostly zeros
+      final header = a['header'];
+      final value = joinLevels(a['value']);
+      if (header is! String || header.isEmpty || value == null) continue;
+      attribs.add(LabelValue(_titleCase(header), value));
+    }
+
+    return AbilityData(
+      key: key,
+      name: name,
+      description: j['desc'] as String?,
+      lore: j['lore'] as String?,
+      img: cdnUrl(j['img'] as String?),
+      damageType: asStringList(j['dmg_type']).join(', ').nullIfEmpty,
+      piercesSpellImmunity: asStringList(j['bkbpierce']).join(', ').nullIfEmpty,
+      dispellable: asStringList(j['dispellable']).join(', ').nullIfEmpty,
+      cooldown: joinLevels(j['cd']),
+      manaCost: joinLevels(j['mc']),
+      behavior: asStringList(j['behavior']),
+      targetTeam: asStringList(j['target_team']).join(', ').nullIfEmpty,
+      attribs: attribs,
+      isInnate: j['is_innate'] == true,
+    );
+  }
+}
+
+// ------------------------------------------------------------------- Heroes
+
+class Talent {
+  const Talent(this.level, this.name);
+  final int level; // 1..4 -> hero level 10, 15, 20, 25
+  final String name;
+}
+
+class HeroData {
+  HeroData({
+    required this.key,
+    required this.id,
+    required this.name,
+    required this.primaryAttr,
+    required this.attackType,
+    required this.roles,
+    required this.aliases,
+    required this.img,
+    required this.icon,
+    required this.stats,
+    required this.attributes,
+    this.abilityKeys = const [],
+    this.talents = const [],
+  });
+
+  final String key; // e.g. "antimage"
+  final int id;
+  final String name; // e.g. "Anti-Mage"
+  final String primaryAttr; // str, agi, int, all
+  final String attackType; // Melee, Ranged
+  final List<String> roles;
+  final List<String> aliases;
+  final String? img;
+  final String? icon;
+  final List<LabelValue> stats;
+
+  /// (base, gain) for strength, agility, intelligence.
+  final Map<String, (num, num)> attributes;
+
+  List<String> abilityKeys;
+  List<Talent> talents;
+
+  String get primaryAttrName => switch (primaryAttr) {
+        'str' => 'Strength',
+        'agi' => 'Agility',
+        'int' => 'Intelligence',
+        _ => 'Universal',
+      };
+
+  static HeroData? fromJson(Map<String, dynamic> j) {
+    final npc = j['name'];
+    final name = j['localized_name'];
+    if (npc is! String || name is! String) return null;
+
+    num n(String k) => (j[k] as num?) ?? 0;
+    String fmt(num v) =>
+        v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+
+    final stats = <LabelValue>[
+      LabelValue('Attack', '${fmt(n('base_attack_min'))}–${fmt(n('base_attack_max'))} base'),
+      LabelValue('Attack range', fmt(n('attack_range'))),
+      LabelValue('Attack rate', fmt(n('attack_rate'))),
+      LabelValue('Attack point', fmt(n('attack_point'))),
+      if (n('projectile_speed') > 0)
+        LabelValue('Projectile speed', fmt(n('projectile_speed'))),
+      LabelValue('Move speed', fmt(n('move_speed'))),
+      LabelValue('Base armor', fmt(n('base_armor'))),
+      LabelValue('Magic resistance', '${fmt(n('base_mr'))}%'),
+      LabelValue('Vision', '${fmt(n('day_vision'))} day / ${fmt(n('night_vision'))} night'),
+      if (j['turn_rate'] != null) LabelValue('Turn rate', fmt(n('turn_rate'))),
+    ];
+
+    return HeroData(
+      key: npc.replaceFirst('npc_dota_hero_', ''),
+      id: (j['id'] as num?)?.toInt() ?? 0,
+      name: name,
+      primaryAttr: (j['primary_attr'] as String?) ?? 'all',
+      attackType: (j['attack_type'] as String?) ?? '',
+      roles: asStringList(j['roles']),
+      aliases: asStringList(j['aliases']),
+      img: cdnUrl(j['img'] as String?),
+      icon: cdnUrl(j['icon'] as String?),
+      stats: stats,
+      attributes: {
+        'str': (n('base_str'), n('str_gain')),
+        'agi': (n('base_agi'), n('agi_gain')),
+        'int': (n('base_int'), n('int_gain')),
+      },
+    );
+  }
+}
+
+// -------------------------------------------------------------------- Items
+
+class ItemEffect {
+  const ItemEffect(this.type, this.title, this.description);
+  final String type; // active, passive, toggle, use, upgrade
+  final String title;
+  final String description;
+}
+
+class ItemData {
+  ItemData({
+    required this.key,
+    required this.name,
+    required this.cost,
+    required this.quality,
+    this.img,
+    this.lore,
+    this.notes,
+    this.cooldown,
+    this.manaCost,
+    this.effects = const [],
+    this.bonuses = const [],
+    this.components = const [],
+  });
+
+  final String key;
+  final String name;
+  final int cost;
+  final String? quality;
+  final String? img;
+  final String? lore;
+  final String? notes;
+  final String? cooldown;
+  final String? manaCost;
+  final List<ItemEffect> effects;
+  final List<String> bonuses; // "+ 10 Strength"
+  final List<String> components; // item keys
+
+  /// Item keys this item builds into. Filled by the repository.
+  List<String> usedIn = [];
+
+  bool get isNeutralOrSpecial => cost <= 0;
+
+  static const _hiddenPrefixes = [
+    'recipe_',
+    'river_painter',
+    'mutation_',
+    'ofrenda',
+  ];
+
+  static ItemData? fromJson(String key, Map<String, dynamic> j) {
+    final name = j['dname'];
+    if (name is! String || name.isEmpty) return null;
+    if (_hiddenPrefixes.any(key.startsWith)) return null;
+    if (RegExp(r'^tier\d_token$').hasMatch(key)) return null;
+
+    final effects = <ItemEffect>[];
+    for (final a in (j['abilities'] as List? ?? const [])) {
+      if (a is! Map) continue;
+      effects.add(ItemEffect(
+        '${a['type'] ?? ''}',
+        '${a['title'] ?? ''}',
+        '${a['description'] ?? ''}'.trim(),
+      ));
+    }
+
+    final bonuses = <String>[];
+    for (final a in (j['attrib'] as List? ?? const [])) {
+      if (a is! Map) continue;
+      final display = a['display'];
+      final value = joinLevels(a['value']);
+      if (display is! String || value == null) continue;
+      bonuses.add(display.replaceAll('{value}', value).trim());
+    }
+
+    final cd = j['cd'];
+    final mc = j['mc'];
+    return ItemData(
+      key: key,
+      name: name,
+      cost: (j['cost'] as num?)?.toInt() ?? 0,
+      quality: j['qual'] as String?,
+      img: cdnUrl(j['img'] as String?),
+      lore: (j['lore'] as String?)?.nullIfEmpty,
+      notes: (j['notes'] as String?)?.nullIfEmpty,
+      cooldown: cd is num && cd > 0 ? '$cd' : null,
+      manaCost: mc is num && mc > 0 ? '$mc' : null,
+      effects: effects,
+      bonuses: bonuses,
+      components: asStringList(j['components']),
+    );
+  }
+}
+
+// ----------------------------------------------------------------- GameData
+
+class GameData {
+  GameData({
+    required this.heroes,
+    required this.items,
+    required this.abilities,
+  });
+
+  final Map<String, HeroData> heroes;
+  final Map<String, ItemData> items;
+  final Map<String, AbilityData> abilities;
+
+  /// Builds everything from the four raw dotaconstants JSON maps.
+  factory GameData.fromRaw({
+    required Map<String, dynamic> heroesJson,
+    required Map<String, dynamic> itemsJson,
+    required Map<String, dynamic> abilitiesJson,
+    required Map<String, dynamic> heroAbilitiesJson,
+  }) {
+    final heroes = <String, HeroData>{};
+    for (final v in heroesJson.values) {
+      if (v is! Map<String, dynamic>) continue;
+      final h = HeroData.fromJson(v);
+      if (h != null) heroes[h.key] = h;
+    }
+
+    final allAbilities = <String, AbilityData>{};
+    abilitiesJson.forEach((k, v) {
+      if (v is! Map<String, dynamic>) return;
+      final a = AbilityData.fromJson(k, v);
+      if (a != null) allAbilities[k] = a;
+    });
+
+    // Keep only abilities that belong to a hero, and attach talents.
+    final abilities = <String, AbilityData>{};
+    heroAbilitiesJson.forEach((npc, v) {
+      if (v is! Map) return;
+      final hero = heroes[npc.replaceFirst('npc_dota_hero_', '')];
+      if (hero == null) return;
+
+      final keys = <String>[];
+      final seenNames = <String>{};
+      for (final k in asStringList(v['abilities'])) {
+        if (k.startsWith('special_bonus') || k == 'generic_hidden') continue;
+        if (k.contains('_empty')) continue; // Invoker's placeholder slots
+        final a = allAbilities[k];
+        if (a == null) continue;
+        // Hidden abilities include Aghanim's/Shard skills and Invoker's
+        // spells: keep them if they have a description.
+        final hasText = (a.description ?? '').trim().isNotEmpty;
+        final hidden = a.behavior.contains('Hidden');
+        if (hidden && !hasText && !a.isInnate) continue;
+        if (!seenNames.add(a.name)) continue; // e.g. Shadowraze x3
+        a.heroKey = hero.key;
+        abilities[k] = a;
+        keys.add(k);
+      }
+      hero.abilityKeys = keys;
+
+      final talents = <Talent>[];
+      for (final t in (v['talents'] as List? ?? const [])) {
+        if (t is! Map) continue;
+        final name = allAbilities[t['name']]?.name;
+        final level = (t['level'] as num?)?.toInt();
+        if (name != null && level != null) talents.add(Talent(level, name));
+      }
+      hero.talents = talents;
+    });
+
+    final items = <String, ItemData>{};
+    itemsJson.forEach((k, v) {
+      if (v is! Map<String, dynamic>) return;
+      final i = ItemData.fromJson(k, v);
+      if (i != null) items[k] = i;
+    });
+    for (final item in items.values) {
+      for (final c in item.components) {
+        final comp = items[c];
+        if (comp != null && !comp.usedIn.contains(item.key)) {
+          comp.usedIn.add(item.key);
+        }
+      }
+    }
+
+    return GameData(heroes: heroes, items: items, abilities: abilities);
+  }
+}
+
+extension on String {
+  String? get nullIfEmpty => trim().isEmpty ? null : this;
+}

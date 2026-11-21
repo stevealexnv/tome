@@ -1,0 +1,324 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+typedef OpenRef = void Function(EntryRef ref);
+
+/// Shows the hero, item or ability that [ref] points to.
+class DetailView extends StatelessWidget {
+  const DetailView({super.key, required this.data, required this.ref, required this.onOpen});
+
+  final GameData data;
+  final EntryRef ref;
+  final OpenRef onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget body = switch (ref.kind) {
+      EntryKind.hero => data.heroes[ref.key] == null
+          ? const _Missing()
+          : _HeroDetail(hero: data.heroes[ref.key]!, data: data, onOpen: onOpen),
+      EntryKind.item => data.items[ref.key] == null
+          ? const _Missing()
+          : _ItemDetail(item: data.items[ref.key]!, data: data, onOpen: onOpen),
+      EntryKind.ability => data.abilities[ref.key] == null
+          ? const _Missing()
+          : _AbilityDetail(ability: data.abilities[ref.key]!, data: data, onOpen: onOpen),
+    };
+    return SingleChildScrollView(
+      key: PageStorageKey('${ref.kind.name}:${ref.key}'),
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+      child: body,
+    );
+  }
+}
+
+class _Missing extends StatelessWidget {
+  const _Missing();
+  @override
+  Widget build(BuildContext context) =>
+      Text('Not found in the current patch data.', style: Theme.of(context).textTheme.bodySmall);
+}
+
+// ------------------------------------------------------------------ Heroes
+
+class _HeroDetail extends StatelessWidget {
+  const _HeroDetail({required this.hero, required this.data, required this.onOpen});
+
+  final HeroData hero;
+  final GameData data;
+  final OpenRef onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final attrColor = TomeColors.attribute(hero.primaryAttr);
+    final abilities = hero.abilityKeys.map((k) => data.abilities[k]).whereType<AbilityData>().toList();
+
+    String fmt(num v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        GameImage(hero.img, width: 160, height: 90, radius: 8),
+        const SizedBox(width: 18),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(hero.name, style: t.headlineSmall),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              Pill(hero.primaryAttrName, color: attrColor),
+              Pill(hero.attackType),
+              for (final r in hero.roles) Pill(r),
+            ]),
+          ]),
+        ),
+      ]),
+      const SectionTitle('Attributes'),
+      Row(children: [
+        for (final (attr, label) in const [('str', 'STR'), ('agi', 'AGI'), ('int', 'INT')])
+          Expanded(
+            child: Container(
+              margin: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+              decoration: BoxDecoration(
+                color: TomeColors.attribute(attr).withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: hero.primaryAttr == attr
+                      ? TomeColors.attribute(attr)
+                      : Colors.transparent,
+                ),
+              ),
+              child: Row(children: [
+                Text(label, style: TextStyle(color: TomeColors.attribute(attr), fontWeight: FontWeight.w700, fontSize: 12)),
+                const Spacer(),
+                Text(fmt(hero.attributes[attr]!.$1), style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('  +${fmt(hero.attributes[attr]!.$2)}', style: t.bodySmall),
+              ]),
+            ),
+          ),
+      ]),
+      const SectionTitle('Stats'),
+      StatGrid([for (final s in hero.stats) (s.label, s.value)]),
+      const SectionTitle('Abilities'),
+      for (final a in abilities) _AbilityCard(ability: a, onTapTitle: () => onOpen(EntryRef(EntryKind.ability, a.key))),
+      if (hero.talents.isNotEmpty) ...[
+        const SectionTitle('Talents'),
+        _TalentTree(talents: hero.talents),
+      ],
+    ]);
+  }
+}
+
+class _TalentTree extends StatelessWidget {
+  const _TalentTree({required this.talents});
+  final List<Talent> talents;
+
+  @override
+  Widget build(BuildContext context) {
+    final byLevel = <int, List<Talent>>{};
+    for (final tl in talents) {
+      byLevel.putIfAbsent(tl.level, () => []).add(tl);
+    }
+    final levels = byLevel.keys.toList()..sort((a, b) => b.compareTo(a));
+    return InfoCard(
+      child: Column(children: [
+        for (final lvl in levels)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(children: [
+              Expanded(child: Text(byLevel[lvl]!.first.name, textAlign: TextAlign.right, style: const TextStyle(fontSize: 12.5))),
+              Container(
+                width: 40,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                decoration: BoxDecoration(color: TomeColors.surfaceHigh, borderRadius: BorderRadius.circular(12)),
+                alignment: Alignment.center,
+                child: Text('${5 + lvl * 5}', style: const TextStyle(color: TomeColors.gold, fontWeight: FontWeight.w700, fontSize: 12)),
+              ),
+              Expanded(
+                child: Text(byLevel[lvl]!.length > 1 ? byLevel[lvl]![1].name : '', style: const TextStyle(fontSize: 12.5)),
+              ),
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
+// --------------------------------------------------------------- Abilities
+
+class _AbilityCard extends StatelessWidget {
+  const _AbilityCard({required this.ability, this.onTapTitle});
+
+  final AbilityData ability;
+  final VoidCallback? onTapTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = ability;
+    final t = Theme.of(context).textTheme;
+    final meta = <(String, String)>[
+      if (a.behavior.isNotEmpty) ('Ability', a.behavior.join(', ')),
+      if (a.targetTeam != null) ('Affects', a.targetTeam!),
+      if (a.damageType != null) ('Damage type', a.damageType!),
+      if (a.piercesSpellImmunity != null) ('Pierces spell immunity', a.piercesSpellImmunity!),
+      if (a.dispellable != null) ('Dispellable', a.dispellable!),
+    ];
+
+    return InfoCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          GameImage(a.img, width: 44, height: 44),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              InkWell(
+                onTap: onTapTitle,
+                child: Text(a.name, style: t.titleMedium),
+              ),
+              const SizedBox(height: 4),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                if (a.isInnate) const Pill('Innate', color: TomeColors.gold),
+                if (a.cooldown != null)
+                  Pill('CD ${a.cooldown}', leading: const Icon(Icons.schedule, size: 13, color: TomeColors.textMuted)),
+                if (a.manaCost != null)
+                  Pill('Mana ${a.manaCost}', color: TomeColors.mana),
+              ]),
+            ]),
+          ),
+        ]),
+        if (a.description != null) ...[
+          const SizedBox(height: 10),
+          Text(a.description!, style: t.bodyMedium),
+        ],
+        if (meta.isNotEmpty || a.attribs.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          StatGrid([...meta, for (final at in a.attribs) (at.label, at.value)]),
+        ],
+      ]),
+    );
+  }
+}
+
+class _AbilityDetail extends StatelessWidget {
+  const _AbilityDetail({required this.ability, required this.data, required this.onOpen});
+
+  final AbilityData ability;
+  final GameData data;
+  final OpenRef onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final hero = data.heroes[ability.heroKey];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (hero != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Pill(
+            hero.name,
+            color: TomeColors.attribute(hero.primaryAttr),
+            leading: GameImage(hero.icon, width: 18, height: 18, radius: 9),
+            onTap: () => onOpen(EntryRef(EntryKind.hero, hero.key)),
+          ),
+        ),
+      _AbilityCard(ability: ability),
+      if (ability.lore != null) ...[
+        const SectionTitle('Lore'),
+        Text(ability.lore!, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
+      ],
+    ]);
+  }
+}
+
+// ------------------------------------------------------------------- Items
+
+class _ItemDetail extends StatelessWidget {
+  const _ItemDetail({required this.item, required this.data, required this.onOpen});
+
+  final ItemData item;
+  final GameData data;
+  final OpenRef onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final components = item.components.map((k) => data.items[k]).whereType<ItemData>().toList();
+    final usedIn = item.usedIn.map((k) => data.items[k]).whereType<ItemData>().toList();
+
+    Widget itemPill(ItemData i) => Pill(
+          i.cost > 0 ? '${i.name} · ${i.cost}' : i.name,
+          color: TomeColors.itemQuality(i.quality),
+          leading: GameImage(i.img, width: 26, height: 19, radius: 3),
+          onTap: () => onOpen(EntryRef(EntryKind.item, i.key)),
+        );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        GameImage(item.img, width: 88, height: 64, radius: 8),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(item.name, style: t.headlineSmall?.copyWith(color: TomeColors.itemQuality(item.quality) == TomeColors.textMuted ? TomeColors.text : TomeColors.itemQuality(item.quality))),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 4, children: [
+              if (item.cost > 0)
+                Pill('${item.cost} gold', color: TomeColors.gold, leading: const Icon(Icons.monetization_on, size: 14, color: TomeColors.gold))
+              else
+                const Pill('Neutral or special item'),
+              if (item.cooldown != null)
+                Pill('CD ${item.cooldown}', leading: const Icon(Icons.schedule, size: 13, color: TomeColors.textMuted)),
+              if (item.manaCost != null) Pill('Mana ${item.manaCost}', color: TomeColors.mana),
+            ]),
+          ]),
+        ),
+      ]),
+      if (item.bonuses.isNotEmpty) ...[
+        const SectionTitle('Bonuses'),
+        for (final b in item.bonuses)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            child: Text(b, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ),
+      ],
+      if (item.effects.isNotEmpty) ...[
+        const SectionTitle('Effects'),
+        for (final e in item.effects)
+          InfoCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                if (e.type.isNotEmpty) ...[
+                  Pill(e.type[0].toUpperCase() + e.type.substring(1),
+                      color: e.type == 'active' ? TomeColors.accent : TomeColors.textMuted),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(child: Text(e.title, style: t.titleMedium)),
+              ]),
+              if (e.description.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(e.description, style: t.bodyMedium),
+              ],
+            ]),
+          ),
+      ],
+      if (item.notes != null) ...[
+        const SectionTitle('Notes'),
+        Text(item.notes!, style: t.bodyMedium),
+      ],
+      if (components.isNotEmpty) ...[
+        const SectionTitle('Built from'),
+        Wrap(spacing: 6, runSpacing: 6, children: [for (final c in components) itemPill(c)]),
+      ],
+      if (usedIn.isNotEmpty) ...[
+        const SectionTitle('Builds into'),
+        Wrap(spacing: 6, runSpacing: 6, children: [for (final u in usedIn) itemPill(u)]),
+      ],
+      if (item.lore != null) ...[
+        const SectionTitle('Lore'),
+        Text(item.lore!, style: t.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
+      ],
+    ]);
+  }
+}

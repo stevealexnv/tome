@@ -1,0 +1,102 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+
+import 'models.dart';
+
+/// Loads game data. Uses downloaded patch data when present, otherwise the
+/// copy bundled in assets/data. Updates come from the dotaconstants repo.
+class DataRepository {
+  static const _files = ['heroes', 'items', 'abilities', 'hero_abilities'];
+  static const _remoteBase =
+      'https://raw.githubusercontent.com/odota/dotaconstants/master/build/';
+  static const _checkEvery = Duration(hours: 24);
+
+  Future<Directory> _dataDir() async {
+    final base = await getApplicationSupportDirectory();
+    return Directory('${base.path}${Platform.pathSeparator}data');
+  }
+
+  /// Loads and parses all game data off the UI thread.
+  Future<GameData> load() async {
+    final raw = await _readDownloaded() ?? await _readBundled();
+    return Isolate.run(() => _parse(raw));
+  }
+
+  Future<Map<String, String>> _readBundled() async {
+    final out = <String, String>{};
+    for (final f in _files) {
+      out[f] = await rootBundle.loadString('assets/data/$f.json');
+    }
+    return out;
+  }
+
+  Future<Map<String, String>?> _readDownloaded() async {
+    try {
+      final dir = await _dataDir();
+      final out = <String, String>{};
+      for (final f in _files) {
+        final file = File('${dir.path}${Platform.pathSeparator}$f.json');
+        if (!await file.exists()) return null;
+        out[f] = await file.readAsString();
+      }
+      return out;
+    } catch (_) {
+      return null; // fall back to bundled data
+    }
+  }
+
+  /// Downloads fresh data at most once a day. Returns true when new data was
+  /// saved, so the caller can reload.
+  Future<bool> checkForUpdates({bool force = false}) async {
+    try {
+      final dir = await _dataDir();
+      await dir.create(recursive: true);
+      final stamp = File('${dir.path}${Platform.pathSeparator}last_check');
+      if (!force && await stamp.exists()) {
+        final last = DateTime.tryParse(await stamp.readAsString());
+        if (last != null && DateTime.now().difference(last) < _checkEvery) {
+          return false;
+        }
+      }
+
+      final fresh = <String, String>{};
+      for (final f in _files) {
+        final res = await http
+            .get(Uri.parse('$_remoteBase$f.json'))
+            .timeout(const Duration(seconds: 30));
+        if (res.statusCode != 200) return false;
+        final body = utf8.decode(res.bodyBytes);
+        jsonDecode(body); // throws if the file is broken
+        fresh[f] = body;
+      }
+
+      final current = await _readDownloaded() ?? await _readBundled();
+      final changed = _files.any((f) => current[f] != fresh[f]);
+      if (changed) {
+        for (final f in _files) {
+          await File('${dir.path}${Platform.pathSeparator}$f.json')
+              .writeAsString(fresh[f]!);
+        }
+      }
+      await stamp.writeAsString(DateTime.now().toIso8601String());
+      return changed;
+    } catch (_) {
+      return false; // offline or GitHub unreachable: keep current data
+    }
+  }
+}
+
+GameData _parse(Map<String, String> raw) {
+  Map<String, dynamic> j(String f) => jsonDecode(raw[f]!) as Map<String, dynamic>;
+  return GameData.fromRaw(
+    heroesJson: j('heroes'),
+    itemsJson: j('items'),
+    abilitiesJson: j('abilities'),
+    heroAbilitiesJson: j('hero_abilities'),
+  );
+}
