@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
+import 'package:nativeapi_flutter/nativeapi_flutter.dart' as na show LaunchAtLogin;
 import 'package:tray_manager/tray_manager.dart' as tray;
 import 'package:window_manager/window_manager.dart' as wm;
 
@@ -26,6 +27,10 @@ class DesktopShell {
     scope: HotKeyScope.system,
   );
   static const hotKeyLabel = 'Ctrl+Shift+Space';
+
+  /// Passed by the login entry so Tome starts quietly in the tray. The
+  /// Windows runner checks for it too, so the window is never flashed.
+  static const startHiddenArg = '--hidden';
 
   /// Called after the popup is shown, so the app can restore focus.
   VoidCallback? onShown;
@@ -49,8 +54,12 @@ class DesktopShell {
   bool _visible = true;
   bool _quitting = false;
 
-  Future<void> init() async {
-    _initWindow();
+  /// The "Start with Windows" entry. Null where the OS doesn't support it.
+  na.LaunchAtLogin? _launchAtLogin;
+
+  Future<void> init({bool startHidden = false}) async {
+    _initLaunchAtLogin();
+    _initWindow(startHidden: startHidden);
     _initTray();
 
     // Clear registrations left over from a hot restart, then register.
@@ -58,7 +67,33 @@ class DesktopShell {
     await hotKeyManager.register(hotKey, keyDownHandler: (_) => toggle());
   }
 
-  void _initWindow() {
+  void _initLaunchAtLogin() {
+    if (!na.LaunchAtLogin.isSupported()) return;
+    _launchAtLogin = na.LaunchAtLogin.createWithIdAndDisplayName('tome', 'Tome');
+    // If Tome was moved (or rebuilt elsewhere), point the entry at this copy.
+    final entry = _launchAtLogin;
+    if (entry != null && entry.isEnabled && entry.executablePath != Platform.resolvedExecutable) {
+      entry.setProgram(Platform.resolvedExecutable, const [startHiddenArg]);
+      entry.enable();
+    }
+  }
+
+  bool get startsWithWindows => _launchAtLogin?.isEnabled ?? false;
+
+  /// Turns the login entry on or off. Returns the resulting state.
+  bool setStartsWithWindows(bool enabled) {
+    final entry = _launchAtLogin;
+    if (entry == null) return false;
+    if (enabled) {
+      entry.setProgram(Platform.resolvedExecutable, const [startHiddenArg]);
+      entry.enable();
+    } else {
+      entry.disable();
+    }
+    return entry.isEnabled;
+  }
+
+  void _initWindow({required bool startHidden}) {
     final window = wm.WindowManager.instance.getCurrent();
     if (window == null) {
       debugPrint('Tome: no native window found; popup features disabled');
@@ -90,9 +125,14 @@ class DesktopShell {
       }
     });
 
-    window.show();
-    window.focus();
-    _visible = true;
+    if (startHidden) {
+      window.hide(); // the runner never showed it; make sure it stays hidden
+      _visible = false;
+    } else {
+      window.show();
+      window.focus();
+      _visible = true;
+    }
   }
 
   void _initTray() {
@@ -115,6 +155,10 @@ class DesktopShell {
       tray.MenuItemType.normal,
     );
     final quitItem = tray.MenuItem.createWithLabelAndType('Quit', tray.MenuItemType.normal);
+    // Only offered where the OS supports a login entry.
+    final startupItem = _launchAtLogin == null
+        ? null
+        : tray.MenuItem.createWithLabelAndType('Start with Windows', tray.MenuItemType.checkbox);
 
     if (menu != null && openItem != null && quitItem != null) {
       openItem.addListener((e) {
@@ -125,12 +169,25 @@ class DesktopShell {
       });
       menu
         ..addItem(openItem)
-        ..addSeparator()
-        ..addItem(quitItem);
+        ..addSeparator();
+      if (startupItem != null) {
+        startupItem.state = _checkState(startsWithWindows);
+        // A click doesn't tick the box by itself: flip the setting, then show
+        // whatever state the OS actually ended up with.
+        startupItem.addListener((e) {
+          if (e is tray.MenuItemClickedEvent) {
+            startupItem.state = _checkState(setStartsWithWindows(!startsWithWindows));
+          }
+        });
+        menu
+          ..addItem(startupItem)
+          ..addSeparator();
+      }
+      menu.addItem(quitItem);
       _trayMenu = menu;
       _menuItems
         ..clear()
-        ..addAll([openItem, quitItem]);
+        ..addAll([openItem, quitItem, ?startupItem]);
       icon
         ..setContextMenu(menu)
         ..setContextMenuTrigger(tray.ContextMenuTrigger.rightClicked);
@@ -141,6 +198,9 @@ class DesktopShell {
     });
     icon.setVisible(true);
   }
+
+  static tray.MenuItemState _checkState(bool on) =>
+      on ? tray.MenuItemState.checked : tray.MenuItemState.unchecked;
 
   Future<void> show() async {
     final window = _window;

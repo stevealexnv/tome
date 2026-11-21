@@ -329,7 +329,7 @@ packages:
     source: hosted
     version: "0.6.1"
   nativeapi_flutter:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: nativeapi_flutter
       sha256: "3bb647f299932a4a19aa066051aabc6872f6876fa50c38a0ef132da414e9db26"

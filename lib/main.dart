@@ -7,10 +7,10 @@ import 'search/search_index.dart';
 import 'ui/home_view.dart';
 import 'ui/theme.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   final shell = isDesktop ? DesktopShell.instance : null;
-  await shell?.init();
+  await shell?.init(startHidden: args.contains(DesktopShell.startHiddenArg));
   runApp(TomeApp(shell: shell));
 }
 
