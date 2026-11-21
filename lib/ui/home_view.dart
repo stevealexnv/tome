@@ -374,7 +374,7 @@ class _DetailPage extends StatelessWidget {
       EntryKind.ability => data.abilities[ref.key]?.name,
     };
     return Scaffold(
-      appBar: AppBar(title: Text(title ?? ''), backgroundColor: TomeColors.background),
+      appBar: AppBar(title: Text(title ?? '')),
       body: DetailView(data: data, ref: ref, onOpen: onOpen),
     );
   }

@@ -22,10 +22,7 @@ class SettingsPage extends StatelessWidget {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Settings'),
-            backgroundColor: TomeColors.background,
-          ),
+          appBar: AppBar(title: const Text('Settings')),
           body: ListenableBuilder(
             listenable: controller,
             builder: (context, _) => ListView(

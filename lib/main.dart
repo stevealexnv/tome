@@ -138,7 +138,7 @@ class _TomeAppState extends State<TomeApp> {
     return MaterialApp(
       title: 'Tome',
       debugShowCheckedModeBanner: false,
-      theme: buildTomeTheme(),
+      theme: buildTomeTheme(translucent: shell?.hasMica ?? false),
       navigatorKey: _navigator,
       scaffoldMessengerKey: _messenger,
       home: home,

@@ -1,0 +1,42 @@
+# Tome
+
+Fast, offline Dota 2 reference app: press a global hotkey, type a few letters, get any hero, item or ability. Flutter app, Windows first; Android, macOS, Linux and iOS later from the same code. Not affiliated with Valve.
+
+## Commands
+
+- `flutter analyze` and `flutter test` must pass before committing.
+- `flutter run -d windows` to run. After changing `lib/desktop/desktop_shell.dart`, `lib/main.dart` or anything in `windows/runner/`, quit Tome from the tray and run again: hot restart keeps the old native window, tray icon and hotkey.
+- Only one copy runs at a time (mutex in `windows/runner/main.cpp`). Quit the running Tome from the tray before `flutter run`, or the new build exits immediately.
+- `build\windows\x64\runner\Debug\tome.exe --hidden` starts it in the tray only (this is how the login entry starts it).
+
+## Layout
+
+| Path | What it does |
+| --- | --- |
+| `lib/main.dart` | Loads settings, starts the desktop shell, loads data, opens Settings |
+| `lib/data/models.dart` | Parses dotaconstants JSON (heroes, items, abilities, hero_abilities). Pure Dart |
+| `lib/data/repository.dart` | Bundled data in `assets/data/`, downloaded updates in the app support folder, daily update check |
+| `lib/search/search_index.dart` | In-memory typo-tolerant search with community aliases (`itemAliases`). Pure Dart, tested in `test/widget_test.dart` |
+| `lib/ui/` | Theme, home (search list + detail pane), detail views, settings page |
+| `lib/settings/` | `settings.json` store and the controller the settings page uses |
+| `lib/desktop/desktop_shell.dart` | Everything desktop: frameless popup window, tray icon and menu, global hotkey, start with Windows. The only file that touches window/tray/hotkey packages |
+| `windows/runner/` | Single-instance mutex; `--hidden` skips the first show |
+
+## Conventions and gotchas
+
+- Flutter 3.50: import `package:material_ui/material_ui.dart`, not `package:flutter/material.dart`.
+- window_manager 0.7 and tray_manager 0.9 use the native API (built on nativeapi). Do not import their `legacy.dart`; it is deprecated and will be removed. Native objects (TrayIcon, Menu, MenuItem) must stay referenced or they disappear.
+- Track window visibility with `DesktopShell._visible`, not `window.isVisible`: the native answer can be stale while the window is losing focus, which broke click-away hiding before.
+- The global hotkey uses one fixed identifier (`tome-toggle`), so registering a new one replaces the old. Default: Ctrl+Shift+Space. If registration fails, keep the old one working and tell the user.
+- Game data comes from github.com/odota/dotaconstants (`build/*.json`). Hero facets are all marked deprecated in the current data, so they are not shown.
+- Ground rule: Tome never reads the Dota 2 client, its memory or live match data (Valve bans for that). Public data only.
+- Keep `appVersion` in `lib/app_info.dart` in step with `version:` in `pubspec.yaml`.
+
+## Status and next steps
+
+Done: search, hero/item/ability pages, tray popup with hotkey, reopen where you left off, daily data updates, start with Windows (hidden), single instance, settings (custom hotkey, hide on click-away, data status), Mica background on Windows 11 22H2+ (`DesktopShell.hasMica` switches the theme to a translucent page tint; the runner forces a dark frame so Mica is dark).
+
+Next:
+1. Release build and installer: `flutter build windows --release`, packaged with MSIX or Inno Setup.
+2. Content depth: search by mechanics (abilities already carry pierces-spell-immunity and dispellable data), patch history, comparisons.
+3. Android: phone layout (home view already switches to a list + pushed detail pages under 720 px wide).

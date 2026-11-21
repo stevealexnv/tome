@@ -34,7 +34,13 @@ class TomeColors {
       };
 }
 
-ThemeData buildTomeTheme() {
+/// [translucent] is set when the window has a Mica backdrop: the page
+/// background becomes a see-through tint of [TomeColors.background], so
+/// Mica shows through while the palette keeps its blue-black look. Cards
+/// and fields stay opaque for contrast.
+ThemeData buildTomeTheme({bool translucent = false}) {
+  final pageColor = translucent ? TomeColors.background.withValues(alpha: 0.55) : TomeColors.background;
+
   final scheme = ColorScheme.fromSeed(
     seedColor: TomeColors.accent,
     brightness: Brightness.dark,
@@ -46,7 +52,13 @@ ThemeData buildTomeTheme() {
 
   return ThemeData(
     colorScheme: scheme,
-    scaffoldBackgroundColor: TomeColors.background,
+    scaffoldBackgroundColor: pageColor,
+    // Transparent over a translucent page, or the tint would stack up.
+    appBarTheme: AppBarTheme(
+      backgroundColor: translucent ? Colors.transparent : TomeColors.background,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+    ),
     dividerColor: TomeColors.border,
     textTheme: const TextTheme(
       headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: TomeColors.text),

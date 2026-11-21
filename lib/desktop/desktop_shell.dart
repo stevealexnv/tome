@@ -88,6 +88,29 @@ class DesktopShell {
 
   wm.Window? _window;
 
+  /// True when the window has the Mica backdrop (Windows 11 22H2 and
+  /// later). The theme then paints translucent so Mica shows through.
+  bool get hasMica => _hasMica;
+  bool _hasMica = false;
+
+  /// First Windows 11 build (22H2) where Mica is a system backdrop. Below it
+  /// nativeapi falls back to a blur-behind that doesn't look like Mica.
+  static const _micaMinBuild = 22621;
+
+  static int? _windowsBuild() {
+    final match = RegExp(r'Build (\d+)').firstMatch(Platform.operatingSystemVersion);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
+
+  void _initBackdrop(wm.Window window) {
+    if (!Platform.isWindows) return;
+    final build = _windowsBuild();
+    if (build == null || build < _micaMinBuild) return;
+    if (!wm.Window.isVisualEffectSupported(wm.VisualEffect.mica)) return;
+    _hasMica = window.setVisualEffect(wm.VisualEffect.mica);
+    if (!_hasMica) debugPrint('Tome: Mica was refused; using the opaque background');
+  }
+
   // Native tray objects must stay referenced: if they are garbage-collected,
   // the icon disappears from the tray.
   tray.TrayIcon? _trayIcon;
@@ -218,6 +241,7 @@ class DesktopShell {
       ..isVisibleInTaskbar = false;
     window.setSize(wm.SizeToNative(const Size(1000, 640)).toNative(), false);
     window.center();
+    _initBackdrop(window);
 
     window.addListener((event) {
       switch (event) {
