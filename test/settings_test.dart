@@ -32,11 +32,16 @@ void main() {
     expect(loaded.opacityFor('acrylic'), 0.25);
   });
 
-  test("the old single slider's value becomes Mica's", () {
+  test("the old single slider's value goes to the background saved with it", () {
+    // Before the background choice: it was Mica's.
     final old = AppSettings.fromJson({'hideOnBlur': false, 'backgroundOpacity': 0.3});
     expect(old.opacityFor('mica'), 0.3);
     expect(old.opacityFor('acrylic'), 0.25);
     expect(old.hideOnBlur, isFalse);
+    // Saved by a build that had the choice but one shared value.
+    final clear = AppSettings.fromJson({'backdrop': 'clear', 'backgroundOpacity': 0.95});
+    expect(clear.backgroundOpacity, 0.95);
+    expect(clear.opacityFor('mica'), 0.55);
   });
 
   test('a hand-edited value out of range is clamped, junk is ignored', () {

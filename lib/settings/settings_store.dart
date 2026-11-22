@@ -69,10 +69,12 @@ class AppSettings {
         hotKey = null; // unreadable: fall back to the default
       }
     }
+    final backdrop = json['backdrop'] is String ? json['backdrop'] as String : defaultBackdrop;
     final opacities = <String, double>{};
-    // Before there was a background choice, the one slider was Mica's.
+    // Older files have one slider value; it belonged to the background saved
+    // with it (Mica, if the file predates the choice).
     final legacy = json['backgroundOpacity'];
-    if (legacy is num) opacities['mica'] = legacy.toDouble().clamp(0.0, 1.0);
+    if (legacy is num) opacities[backdrop] = legacy.toDouble().clamp(0.0, 1.0);
     final saved = json['opacity'];
     if (saved is Map) {
       saved.forEach((k, v) {
@@ -82,7 +84,7 @@ class AppSettings {
     return AppSettings(
       hotKey: hotKey,
       hideOnBlur: json['hideOnBlur'] is bool ? json['hideOnBlur'] as bool : true,
-      backdrop: json['backdrop'] is String ? json['backdrop'] as String : defaultBackdrop,
+      backdrop: backdrop,
       opacities: opacities,
     );
   }
