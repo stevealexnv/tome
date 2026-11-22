@@ -103,7 +103,16 @@ class _HeroDetail extends StatelessWidget {
       const SectionTitle('Stats'),
       StatGrid([for (final s in hero.stats) (s.label, s.value)]),
       const SectionTitle('Abilities'),
-      for (final a in abilities) _AbilityCard(ability: a, onTapTitle: () => onOpen(EntryRef(EntryKind.ability, a.key))),
+      for (final a in abilities)
+        _AbilityCard(ability: a, data: data, onTapTitle: () => onOpen(EntryRef(EntryKind.ability, a.key))),
+      // Upgrades show inside the card of the ability they change. These are
+      // the few whose ability has no card (new abilities missing from the
+      // data, like Broodmother's Spinner's Snare).
+      if (hero.aghs.any((u) => u.abilityKey == null)) ...[
+        const SectionTitle('Aghanim\'s Scepter and Shard'),
+        for (final u in hero.aghs.where((u) => u.abilityKey == null))
+          InfoCard(child: _AghsNote(upgrade: u, data: data, showSkill: true)),
+      ],
       if (hero.talents.isNotEmpty) ...[
         const SectionTitle('Talents'),
         _TalentTree(talents: hero.talents),
@@ -150,10 +159,39 @@ class _TalentTree extends StatelessWidget {
 
 // --------------------------------------------------------------- Abilities
 
+/// One Aghanim's Scepter or Shard upgrade: the item icon, what it is, and
+/// what it does. [showSkill] names the ability, for use outside its card.
+class _AghsNote extends StatelessWidget {
+  const _AghsNote({required this.upgrade, required this.data, this.showSkill = false});
+
+  final AghsUpgrade upgrade;
+  final GameData data;
+  final bool showSkill;
+
+  @override
+  Widget build(BuildContext context) {
+    final u = upgrade;
+    final what = u.newSkill ? 'New ability' : 'Upgrade';
+    final title = showSkill && u.skillName.isNotEmpty ? '${u.kind.label} · $what: ${u.skillName}' : '${u.kind.label} · $what';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        GameImage(data.items[u.kind.itemKey]?.img, width: 26, height: 19, radius: 3),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(title, style: const TextStyle(color: TomeColors.mana, fontWeight: FontWeight.w600, fontSize: 12.5)),
+        ),
+      ]),
+      const SizedBox(height: 6),
+      Text(u.description, style: Theme.of(context).textTheme.bodyMedium),
+    ]);
+  }
+}
+
 class _AbilityCard extends StatelessWidget {
-  const _AbilityCard({required this.ability, this.onTapTitle});
+  const _AbilityCard({required this.ability, required this.data, this.onTapTitle});
 
   final AbilityData ability;
+  final GameData data;
   final VoidCallback? onTapTitle;
 
   @override
@@ -194,6 +232,17 @@ class _AbilityCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(a.description!, style: t.bodyMedium),
         ],
+        for (final u in a.aghs)
+          Container(
+            margin: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: TomeColors.mana.withValues(alpha: 0.08),
+              border: Border.all(color: TomeColors.mana.withValues(alpha: 0.35)),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: _AghsNote(upgrade: u, data: data),
+          ),
         if (meta.isNotEmpty || a.attribs.isNotEmpty) ...[
           const SizedBox(height: 10),
           StatGrid([...meta, for (final at in a.attribs) (at.label, at.value)]),
@@ -224,7 +273,7 @@ class _AbilityDetail extends StatelessWidget {
             onTap: () => onOpen(EntryRef(EntryKind.hero, hero.key)),
           ),
         ),
-      _AbilityCard(ability: ability),
+      _AbilityCard(ability: ability, data: data),
       if (ability.lore != null) ...[
         const SectionTitle('Lore'),
         Text(ability.lore!, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic)),

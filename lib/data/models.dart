@@ -101,6 +101,10 @@ class AbilityData {
   /// Set by the repository for abilities that belong to a hero.
   String? heroKey;
 
+  /// The hero's Scepter and/or Shard upgrade when it changes (or grants)
+  /// this ability.
+  List<AghsUpgrade> aghs = const [];
+
   static AbilityData? fromJson(String key, Map<String, dynamic> j) {
     final name = j['dname'];
     if (name is! String || name.isEmpty) return null;
@@ -142,6 +146,52 @@ class Talent {
   final String name;
 }
 
+enum AghsKind {
+  scepter('Aghanim\'s Scepter', 'ultimate_scepter'),
+  shard('Aghanim\'s Shard', 'aghanims_shard');
+
+  const AghsKind(this.label, this.itemKey);
+  final String label;
+
+  /// The item in items.json, for its icon.
+  final String itemKey;
+}
+
+/// What a hero gets from Aghanim's Scepter or Shard, from aghs_desc.json.
+class AghsUpgrade {
+  AghsUpgrade({
+    required this.kind,
+    required this.description,
+    required this.skillName,
+    required this.newSkill,
+  });
+
+  final AghsKind kind;
+  final String description;
+
+  /// The ability it upgrades, or the new ability it grants.
+  final String skillName;
+
+  /// True when it grants a new ability rather than upgrading one.
+  final bool newSkill;
+
+  /// The matching ability in this data, when one was found by name.
+  String? abilityKey;
+
+  /// Reads one hero's entry. Null when the hero has no such upgrade.
+  static AghsUpgrade? fromJson(Map j, AghsKind kind) {
+    final p = kind == AghsKind.scepter ? 'scepter' : 'shard';
+    final desc = j['${p}_desc'];
+    if (j['has_$p'] != true || desc is! String || desc.trim().isEmpty) return null;
+    return AghsUpgrade(
+      kind: kind,
+      description: desc.trim(),
+      skillName: (j['${p}_skill_name'] as String?)?.trim() ?? '',
+      newSkill: j['${p}_new_skill'] == true,
+    );
+  }
+}
+
 class HeroData {
   HeroData({
     required this.key,
@@ -175,6 +225,9 @@ class HeroData {
 
   List<String> abilityKeys;
   List<Talent> talents;
+
+  /// Scepter first, then Shard; only the ones the hero has.
+  List<AghsUpgrade> aghs = const [];
 
   String get primaryAttrName => switch (primaryAttr) {
         'str' => 'Strength',
@@ -369,6 +422,7 @@ class GameData {
     required Map<String, dynamic> abilitiesJson,
     required Map<String, dynamic> heroAbilitiesJson,
     Object? patchJson,
+    Object? aghsJson,
   }) {
     final heroes = <String, HeroData>{};
     for (final v in heroesJson.values) {
@@ -419,6 +473,29 @@ class GameData {
       }
       hero.talents = talents;
     });
+
+    // Aghanim's upgrades: attach each to its hero, and to the ability it
+    // names when that ability is one of the hero's (matched by name).
+    for (final v in aghsJson is List ? aghsJson : const []) {
+      if (v is! Map) continue;
+      final hero = heroes[(v['hero_name'] as String? ?? '').replaceFirst('npc_dota_hero_', '')];
+      if (hero == null) continue;
+      final upgrades = [
+        for (final kind in AghsKind.values) ?AghsUpgrade.fromJson(v, kind),
+      ];
+      for (final u in upgrades) {
+        final wanted = u.skillName.toLowerCase();
+        for (final k in hero.abilityKeys) {
+          final a = abilities[k]!;
+          if (wanted.isNotEmpty && a.name.toLowerCase() == wanted) {
+            u.abilityKey = k;
+            a.aghs = [...a.aghs, u];
+            break;
+          }
+        }
+      }
+      hero.aghs = upgrades;
+    }
 
     final items = <String, ItemData>{};
     itemsJson.forEach((k, v) {

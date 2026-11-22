@@ -30,9 +30,10 @@ class DataStatus {
 class DataRepository {
   static const _files = ['heroes', 'items', 'abilities', 'hero_abilities'];
 
-  /// The patch list. Optional on disk: data downloaded by older versions of
-  /// Tome doesn't have it, so the bundled one stands in.
-  static const _patchFile = 'patch';
+  /// The patch list and the Aghanim's Scepter/Shard descriptions. Optional
+  /// on disk: data downloaded by older versions of Tome doesn't have them,
+  /// so the bundled copies stand in until the next update.
+  static const _optionalFiles = ['patch', 'aghs_desc'];
   static const _remoteBase =
       'https://raw.githubusercontent.com/odota/dotaconstants/master/build/';
   static const _checkEvery = Duration(hours: 24);
@@ -45,23 +46,25 @@ class DataRepository {
   /// Loads and parses all game data off the UI thread.
   Future<GameData> load() async {
     final raw = await _readDownloaded() ?? await _readBundled();
-    raw[_patchFile] = await _readPatch();
+    for (final f in _optionalFiles) {
+      raw[f] = await _readOptional(f);
+    }
     return Isolate.run(() => _parse(raw));
   }
 
-  /// patch.json: the downloaded copy if there is one, else the bundled one.
-  Future<String> _readPatch() async {
+  /// An optional file: the downloaded copy if there is one, else bundled.
+  Future<String> _readOptional(String f) async {
     try {
-      final file = File('${(await _dataDir()).path}${Platform.pathSeparator}$_patchFile.json');
+      final file = File('${(await _dataDir()).path}${Platform.pathSeparator}$f.json');
       if (await file.exists()) return await file.readAsString();
     } catch (_) {}
-    return rootBundle.loadString('assets/data/$_patchFile.json');
+    return rootBundle.loadString('assets/data/$f.json');
   }
 
   /// The newest patch name in the data Tome is using, like "7.42".
   Future<String?> patch() async {
     try {
-      return latestPatch(jsonDecode(await _readPatch()));
+      return latestPatch(jsonDecode(await _readOptional('patch')));
     } catch (_) {
       return null;
     }
@@ -105,7 +108,7 @@ class DataRepository {
       }
 
       final fresh = <String, String>{};
-      for (final f in [..._files, _patchFile]) {
+      for (final f in [..._files, ..._optionalFiles]) {
         final res = await http
             .get(Uri.parse('$_remoteBase$f.json'))
             .timeout(const Duration(seconds: 30));
@@ -116,7 +119,9 @@ class DataRepository {
       }
 
       final current = await _readDownloaded() ?? await _readBundled();
-      current[_patchFile] = await _readPatch();
+      for (final f in _optionalFiles) {
+        current[f] = await _readOptional(f);
+      }
       final changed = fresh.keys.any((f) => current[f] != fresh[f]);
       if (changed) {
         for (final f in fresh.keys) {
@@ -167,5 +172,6 @@ GameData _parse(Map<String, String> raw) {
     abilitiesJson: j('abilities'),
     heroAbilitiesJson: j('hero_abilities'),
     patchJson: raw['patch'] == null ? null : jsonDecode(raw['patch']!),
+    aghsJson: raw['aghs_desc'] == null ? null : jsonDecode(raw['aghs_desc']!),
   );
 }
