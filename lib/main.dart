@@ -21,6 +21,8 @@ Future<void> main(List<String> args) async {
     startHidden: args.contains(DesktopShell.startHiddenArg),
     hotKey: settings.hotKey,
     hideOnBlur: settings.hideOnBlur,
+    backdrop: Backdrop.fromName(settings.backdrop),
+    opacity: settings.backgroundOpacity,
   );
   runApp(TomeApp(shell: shell, store: store, settings: settings));
 }
@@ -152,7 +154,12 @@ class _TomeAppState extends State<TomeApp> {
     return MaterialApp(
       title: 'Tome',
       debugShowCheckedModeBanner: false,
-      theme: buildTomeTheme(translucent: shell?.hasMica ?? false),
+      theme: buildTomeTheme(
+        translucent: shell?.tintsBackground ?? false,
+        backgroundOpacity: _settings.backgroundOpacity,
+      ),
+      // Apply theme changes at once, so the opacity slider previews live.
+      themeAnimationDuration: Duration.zero,
       navigatorKey: _navigator,
       scaffoldMessengerKey: _messenger,
       home: home,

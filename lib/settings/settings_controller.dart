@@ -66,6 +66,46 @@ class SettingsController extends ChangeNotifier {
     await _save();
   }
 
+  /// The chosen backdrop (what the user picked, even if refused).
+  Backdrop get backdrop => Backdrop.fromName(_settings.backdrop);
+
+  /// True while a backdrop is in effect, so the opacity slider does something.
+  bool get isTranslucent => shell?.backdrop != null;
+
+  /// True when the slider fades the whole window (Clear) rather than the
+  /// tint over Mica or Acrylic.
+  bool get fadesWindow => shell?.backdrop == Backdrop.clear;
+
+  bool supportsBackdrop(Backdrop b) => shell != null && DesktopShell.supportsBackdrop(b);
+
+  /// Switches the window right away and saves the choice. Returns false
+  /// when the system refused it (the window is then solid).
+  Future<bool> setBackdrop(Backdrop b) async {
+    _settings = _settings.copyWith(backdrop: b.name);
+    // Each background has its own opacity: load it before switching, so
+    // the window never shows the new background at the old one's opacity.
+    shell?.setOpacity(_settings.backgroundOpacity);
+    final active = shell?.setBackdrop(b);
+    notifyListeners();
+    await _save();
+    return active == b;
+  }
+
+  /// The opacity of the chosen background.
+  double get backgroundOpacity => _settings.backgroundOpacity;
+
+  /// What Reset goes back to for the chosen background.
+  double get defaultOpacity => AppSettings.defaultOpacityFor(_settings.backdrop);
+
+  /// Sets the chosen background's opacity. Applies right away so the window
+  /// previews it while dragging; pass [save] when the drag ends.
+  Future<void> setBackgroundOpacity(double value, {bool save = true}) async {
+    _settings = _settings.withOpacity(value);
+    shell?.setOpacity(_settings.backgroundOpacity);
+    notifyListeners();
+    if (save) await _save();
+  }
+
   bool get supportsStartWithWindows => shell?.supportsStartWithWindows ?? false;
   bool get startsWithWindows => shell?.startsWithWindows ?? false;
 

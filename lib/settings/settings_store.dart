@@ -8,20 +8,55 @@ import 'package:path_provider/path_provider.dart';
 /// "Start with Windows" is not stored here: the OS login entry is the source
 /// of truth for that.
 class AppSettings {
-  const AppSettings({this.hotKey, this.hideOnBlur = true});
+  const AppSettings({
+    this.hotKey,
+    this.hideOnBlur = true,
+    this.backdrop = defaultBackdrop,
+    this.opacities = const {},
+  });
+
+  static const defaultBackdrop = 'mica';
+
+  /// Opacity until the user moves the slider, per background. Mica and
+  /// Acrylic: the page tint over the effect. Clear: the whole window.
+  static const defaultOpacities = {'mica': 0.55, 'acrylic': 0.25, 'clear': 0.95};
+
+  static double defaultOpacityFor(String backdrop) => defaultOpacities[backdrop] ?? 0.55;
+
+  /// What shows behind the window, by `Backdrop` name: mica, acrylic or
+  /// clear. Kept as text so this file doesn't depend on the desktop shell.
+  final String backdrop;
 
   /// Null means "use the default hotkey".
   final HotKey? hotKey;
   final bool hideOnBlur;
 
-  AppSettings copyWith({HotKey? hotKey, bool? hideOnBlur}) => AppSettings(
+  /// Opacities the user has set, by background name. Each background keeps
+  /// its own, so switching back and forth doesn't lose them.
+  final Map<String, double> opacities;
+
+  double opacityFor(String backdrop) => opacities[backdrop] ?? defaultOpacityFor(backdrop);
+
+  /// The opacity for the chosen background.
+  double get backgroundOpacity => opacityFor(backdrop);
+
+  AppSettings copyWith({HotKey? hotKey, bool? hideOnBlur, String? backdrop, Map<String, double>? opacities}) =>
+      AppSettings(
         hotKey: hotKey ?? this.hotKey,
         hideOnBlur: hideOnBlur ?? this.hideOnBlur,
+        backdrop: backdrop ?? this.backdrop,
+        opacities: opacities ?? this.opacities,
       );
+
+  /// Sets the opacity of the chosen background.
+  AppSettings withOpacity(double value) =>
+      copyWith(opacities: {...opacities, backdrop: value.clamp(0.0, 1.0)});
 
   Map<String, dynamic> toJson() => {
         if (hotKey != null) 'hotKey': hotKey!.toJson(),
         'hideOnBlur': hideOnBlur,
+        'backdrop': backdrop,
+        if (opacities.isNotEmpty) 'opacity': opacities,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -34,9 +69,21 @@ class AppSettings {
         hotKey = null; // unreadable: fall back to the default
       }
     }
+    final opacities = <String, double>{};
+    // Before there was a background choice, the one slider was Mica's.
+    final legacy = json['backgroundOpacity'];
+    if (legacy is num) opacities['mica'] = legacy.toDouble().clamp(0.0, 1.0);
+    final saved = json['opacity'];
+    if (saved is Map) {
+      saved.forEach((k, v) {
+        if (k is String && v is num) opacities[k] = v.toDouble().clamp(0.0, 1.0);
+      });
+    }
     return AppSettings(
       hotKey: hotKey,
       hideOnBlur: json['hideOnBlur'] is bool ? json['hideOnBlur'] as bool : true,
+      backdrop: json['backdrop'] is String ? json['backdrop'] as String : defaultBackdrop,
+      opacities: opacities,
     );
   }
 }

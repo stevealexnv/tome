@@ -38,6 +38,8 @@ class SettingsPage extends StatelessWidget {
                     value: controller.hideOnBlur,
                     onChanged: controller.setHideOnBlur,
                   ),
+                  _BackdropRow(controller: controller),
+                  _OpacityRow(controller: controller),
                   if (controller.supportsStartWithWindows)
                     _SwitchRow(
                       title: 'Start with Windows',
@@ -109,6 +111,106 @@ class _SwitchRow extends StatelessWidget {
           Switch(value: value, onChanged: onChanged),
         ]),
       );
+}
+
+/// What shows behind the window: Mica, Acrylic or Clear.
+class _BackdropRow extends StatelessWidget {
+  const _BackdropRow({required this.controller});
+  final SettingsController controller;
+
+  static String _label(Backdrop b) => switch (b) {
+        Backdrop.mica => 'Mica',
+        Backdrop.acrylic => 'Acrylic',
+        Backdrop.clear => 'Clear',
+      };
+
+  static String _explain(Backdrop b) => switch (b) {
+        Backdrop.mica => 'Tinted by your desktop wallpaper. Other windows don\'t show through.',
+        Backdrop.acrylic => 'Windows behind Tome show through, blurred.',
+        Backdrop.clear => 'Windows behind Tome show through, sharp. The whole window fades, text included.',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final chosen = controller.backdrop;
+    final refused = controller.supportsBackdrop(chosen) && !controller.isTranslucent;
+    return _Card(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Background', style: t.titleMedium),
+        const SizedBox(height: 4),
+        Text(
+          refused ? 'Windows refused ${_label(chosen)}, so the window is solid.' : _explain(chosen),
+          style: t.bodySmall,
+        ),
+        const SizedBox(height: 10),
+        SegmentedButton<Backdrop>(
+          showSelectedIcon: false,
+          segments: [
+            for (final b in Backdrop.values)
+              ButtonSegment(
+                value: b,
+                label: Text(_label(b)),
+                enabled: controller.supportsBackdrop(b),
+                tooltip: controller.supportsBackdrop(b) ? null : 'Needs Windows 11 version 22H2 or later',
+              ),
+          ],
+          selected: {chosen},
+          onSelectionChanged: (s) => controller.setBackdrop(s.first),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The opacity slider: the tint over Mica or Acrylic, or the whole window
+/// with Clear. Previews live while dragging; saved when the drag ends.
+class _OpacityRow extends StatelessWidget {
+  const _OpacityRow({required this.controller});
+  final SettingsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final active = controller.isTranslucent;
+    final fades = controller.fadesWindow;
+    // Clear can't go below the shell's minimum, or the popup would vanish.
+    final min = fades ? DesktopShell.minClearOpacity : 0.0;
+    final value = controller.backgroundOpacity.clamp(min, 1.0);
+    final isDefault = (value - controller.defaultOpacity).abs() < 0.005;
+    return _Card(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(fades ? 'Window opacity' : 'Background opacity', style: t.titleMedium)),
+          if (active) ...[
+            Text('${(value * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w600)),
+            if (!isDefault)
+              TextButton(
+                onPressed: () => controller.setBackgroundOpacity(controller.defaultOpacity),
+                child: const Text('Reset'),
+              ),
+          ],
+        ]),
+        const SizedBox(height: 4),
+        Text(
+          !active
+              ? 'Only applies when a background above is in effect.'
+              : fades
+                  ? 'Lower lets more of what\'s behind show through; text fades too. ${(min * 100).round()}% at least.'
+                  : 'Lower lets more of the background show through. 100% is solid.',
+          style: t.bodySmall,
+        ),
+        Slider(
+          value: value,
+          min: min,
+          divisions: ((1 - min) / 0.05).round(), // 5% steps
+          label: '${(value * 100).round()}%',
+          onChanged: active ? (v) => controller.setBackgroundOpacity(v, save: false) : null,
+          onChangeEnd: active ? (v) => controller.setBackgroundOpacity(v) : null,
+        ),
+      ]),
+    );
+  }
 }
 
 // ------------------------------------------------------------------ Hotkey

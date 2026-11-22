@@ -14,7 +14,7 @@ Fast, offline Dota 2 reference app: press a global hotkey, type a few letters, g
 | Path | What it does |
 | --- | --- |
 | `lib/main.dart` | Loads settings, starts the desktop shell, loads data, opens Settings |
-| `lib/data/models.dart` | Parses dotaconstants JSON (heroes, items, abilities, hero_abilities). Pure Dart |
+| `lib/data/models.dart` | Parses dotaconstants JSON (heroes, items, abilities, hero_abilities, plus optional patch and aghs_desc). Aghanim's upgrades attach to the ability they name; the few that match none show on the hero page. Pure Dart |
 | `lib/data/repository.dart` | Bundled data in `assets/data/`, downloaded updates in the app support folder, daily update check |
 | `lib/data/image_store.dart` | Disk cache for CDN images (`images/` in the app support folder). `refresh()` downloads missing ones after each data load, and re-checks saved ones with If-Modified-Since (file mtime = CDN Last-Modified; the CDN ignores ETags) after a data update or every 30 days. Empty file = CDN 404. Tested in `test/image_store_test.dart` |
 | `lib/search/search_index.dart` | In-memory typo-tolerant search with community aliases (`itemAliases`). Pure Dart, tested in `test/widget_test.dart` |
@@ -35,7 +35,9 @@ Fast, offline Dota 2 reference app: press a global hotkey, type a few letters, g
 
 ## Status and next steps
 
-Done: search, hero/item/ability pages, tray popup with hotkey, reopen where you left off, daily data updates, start with Windows (hidden), single instance, settings (custom hotkey, hide on click-away, data status), Mica background on Windows 11 22H2+ (`DesktopShell.hasMica` switches the theme to a translucent page tint; the runner forces a dark frame so Mica is dark).
+Done: search, hero/item/ability pages, tray popup with hotkey, reopen where you left off, daily data updates, start with Windows (hidden), single instance, settings (custom hotkey, hide on click-away, data status), Aghanim's Scepter/Shard on hero and ability pages, background choice in Settings → Window (see below).
+
+Backgrounds (`Backdrop` in `desktop_shell.dart`, chosen in Settings): Mica and Acrylic (Windows 11 22H2+) are window effects, and the theme paints the page as a translucent tint over them (`DesktopShell.tintsBackground`). Clear fades the whole window with `window.opacity` instead: on Windows 11 a see-through Flutter view with no Mica/Acrylic under it shows black, not what's behind (tried transparent accent, `DWMSBT_NONE` and empty blur-behind; none work). The same slider sets the tint or the window opacity. The runner forces a dark frame so Mica and Acrylic are dark.
 
 Next:
 1. Release build and installer: `flutter build windows --release`, packaged with MSIX or Inno Setup.

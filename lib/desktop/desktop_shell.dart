@@ -16,6 +16,24 @@ import 'package:window_manager/window_manager.dart' as wm;
 
 bool get isDesktop => Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
+/// What shows behind Tome's translucent page tint.
+enum Backdrop {
+  /// Windows 11 Mica: tinted by the desktop wallpaper only.
+  mica(wm.VisualEffect.mica),
+
+  /// Windows Acrylic: the windows behind Tome, blurred.
+  acrylic(wm.VisualEffect.acrylic),
+
+  /// No effect; the whole window fades so the windows behind show sharp.
+  clear(null);
+
+  const Backdrop(this._effect);
+  final wm.VisualEffect? _effect;
+
+  static Backdrop fromName(String? name) =>
+      values.firstWhere((b) => b.name == name, orElse: () => mica);
+}
+
 class DesktopShell {
   DesktopShell._();
   static final instance = DesktopShell._();
@@ -88,27 +106,69 @@ class DesktopShell {
 
   wm.Window? _window;
 
-  /// True when the window has the Mica backdrop (Windows 11 22H2 and
-  /// later). The theme then paints translucent so Mica shows through.
-  bool get hasMica => _hasMica;
-  bool _hasMica = false;
+  /// The backdrop in effect, or null for a solid window. While one is in
+  /// effect the theme paints a translucent tint so it shows through.
+  Backdrop? get backdrop => _backdrop;
+  Backdrop? _backdrop;
 
-  /// First Windows 11 build (22H2) where Mica is a system backdrop. Below it
-  /// nativeapi falls back to a blur-behind that doesn't look like Mica.
-  static const _micaMinBuild = 22621;
+  /// First Windows 11 build (22H2) where Mica and Acrylic are system
+  /// backdrops. Below it nativeapi falls back to a plain blur-behind.
+  static const _systemBackdropMinBuild = 22621;
 
   static int? _windowsBuild() {
     final match = RegExp(r'Build (\d+)').firstMatch(Platform.operatingSystemVersion);
     return match == null ? null : int.tryParse(match.group(1)!);
   }
 
-  void _initBackdrop(wm.Window window) {
-    if (!Platform.isWindows) return;
-    final build = _windowsBuild();
-    if (build == null || build < _micaMinBuild) return;
-    if (!wm.Window.isVisualEffectSupported(wm.VisualEffect.mica)) return;
-    _hasMica = window.setVisualEffect(wm.VisualEffect.mica);
-    if (!_hasMica) debugPrint('Tome: Mica was refused; using the opaque background');
+  /// Whether this system can show [b]. Windows only for now.
+  static bool supportsBackdrop(Backdrop b) {
+    if (!Platform.isWindows) return false;
+    return switch (b) {
+      Backdrop.clear => true,
+      Backdrop.mica || Backdrop.acrylic =>
+        (_windowsBuild() ?? 0) >= _systemBackdropMinBuild && wm.Window.isVisualEffectSupported(b._effect!),
+    };
+  }
+
+  /// True when the page should be a translucent tint over a Mica or Acrylic
+  /// backdrop. Clear instead fades the whole window (see [setOpacity]).
+  bool get tintsBackground => _backdrop == Backdrop.mica || _backdrop == Backdrop.acrylic;
+
+  /// Lowest whole-window opacity for Clear, so the popup never vanishes.
+  static const minClearOpacity = 0.2;
+
+  double _opacity = 1.0;
+
+  /// The user's opacity setting. With Clear it fades the whole window, text
+  /// included (Windows 11 shows black, not what's behind, under a
+  /// see-through Flutter view without Mica or Acrylic, so a sharp clear
+  /// background can't be done per pixel). Otherwise the window stays opaque
+  /// and the theme uses the value as its tint.
+  void setOpacity(double value) {
+    _opacity = value;
+    _applyOpacity();
+  }
+
+  void _applyOpacity() {
+    _window?.opacity = _backdrop == Backdrop.clear ? _opacity.clamp(minClearOpacity, 1.0) : 1.0;
+  }
+
+  /// Switches the window's backdrop. Returns the one now in effect: [b], or
+  /// null (solid) when the system refused it.
+  Backdrop? setBackdrop(Backdrop b) {
+    final window = _window;
+    if (window == null) return _backdrop = null;
+    var ok = supportsBackdrop(b);
+    if (ok) {
+      final effect = b._effect;
+      ok = window.setVisualEffect(effect ?? wm.VisualEffect.none);
+    } else {
+      window.setVisualEffect(wm.VisualEffect.none);
+    }
+    if (!ok) debugPrint('Tome: backdrop ${b.name} refused; using a solid background');
+    _backdrop = ok ? b : null;
+    _applyOpacity();
+    return _backdrop;
   }
 
   // Native tray objects must stay referenced: if they are garbage-collected,
@@ -125,10 +185,18 @@ class DesktopShell {
   /// The "Start with Windows" entry. Null where the OS doesn't support it.
   na.LaunchAtLogin? _launchAtLogin;
 
-  Future<void> init({bool startHidden = false, HotKey? hotKey, bool hideOnBlur = true}) async {
+  Future<void> init({
+    bool startHidden = false,
+    HotKey? hotKey,
+    bool hideOnBlur = true,
+    Backdrop backdrop = Backdrop.mica,
+    double opacity = 1.0,
+  }) async {
     this.hideOnBlur = hideOnBlur;
     _initLaunchAtLogin();
     _initWindow(startHidden: startHidden);
+    _opacity = opacity;
+    if (_window != null) setBackdrop(backdrop);
 
     // Clear registrations left over from a hot restart, then register the
     // saved shortcut. If Windows refuses it now, fall back to the default.
@@ -245,7 +313,6 @@ class DesktopShell {
       ..isVisibleInTaskbar = false;
     window.setSize(wm.SizeToNative(const Size(1000, 640)).toNative(), false);
     window.center();
-    _initBackdrop(window);
 
     window.addListener((event) {
       switch (event) {
