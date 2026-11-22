@@ -8,6 +8,7 @@ Fast, offline Dota 2 reference app: press a global hotkey, type a few letters, g
 - `flutter run -d windows` to run. After changing `lib/desktop/desktop_shell.dart`, `lib/main.dart` or anything in `windows/runner/`, quit Tome from the tray and run again: hot restart keeps the old native window, tray icon and hotkey.
 - Only one copy runs at a time (mutex in `windows/runner/main.cpp`). Quit the running Tome from the tray before `flutter run`, or the new build exits immediately.
 - `build\windows\x64\runner\Debug\tome.exe --hidden` starts it in the tray only (this is how the login entry starts it).
+- Installer: `powershell -ExecutionPolicy Bypass -File installer\build.ps1` makes the release build and `installer\Output\Tome-Setup-<version>.exe` (needs Inno Setup 6: `winget install JRSoftware.InnoSetup`). Bump `version:` in `pubspec.yaml` and `appVersion` together first; the script refuses if they differ. Never change `AppId` in `installer\tome.iss`.
 
 ## Layout
 
@@ -21,7 +22,8 @@ Fast, offline Dota 2 reference app: press a global hotkey, type a few letters, g
 | `lib/ui/` | Theme, home (search list + detail pane), detail views, settings page |
 | `lib/settings/` | `settings.json` store and the controller the settings page uses |
 | `lib/desktop/desktop_shell.dart` | Everything desktop: frameless popup window, tray icon and menu, global hotkey, start with Windows. The only file that touches window/tray/hotkey packages |
-| `windows/runner/` | Single-instance mutex; `--hidden` skips the first show |
+| `windows/runner/` | Single-instance mutex; `--hidden` skips the first show; no minimize/maximize/close button styles (Windows drew dead ones under Mica); always-dark frame |
+| `installer/` | Inno Setup script (per-user install, no admin; uninstall removes the login entry, keeps settings and cached images) and `build.ps1` |
 
 ## Conventions and gotchas
 
@@ -40,6 +42,6 @@ Done: search, hero/item/ability pages, tray popup with hotkey, reopen where you 
 Backgrounds (`Backdrop` in `desktop_shell.dart`, chosen in Settings): Mica and Acrylic (Windows 11 22H2+) are window effects, and the theme paints the page as a translucent tint over them (`DesktopShell.tintsBackground`). Clear fades the whole window with `window.opacity` instead: on Windows 11 a see-through Flutter view with no Mica/Acrylic under it shows black, not what's behind (tried transparent accent, `DWMSBT_NONE` and empty blur-behind; none work). The same slider sets the tint or the window opacity. The runner forces a dark frame so Mica and Acrylic are dark.
 
 Next:
-1. Release build and installer: `flutter build windows --release`, packaged with MSIX or Inno Setup.
+1. Release build and installer: done with Inno Setup (see Commands); not code-signed, so Windows SmartScreen warns on first run.
 2. Content depth: search by mechanics (abilities already carry pierces-spell-immunity and dispellable data), patch history, comparisons.
 3. Android: phone layout (home view already switches to a list + pushed detail pages under 720 px wide).

@@ -59,3 +59,6 @@ app.*.map.json
 
 # Visual Studio cache (created when opening the Windows runner)
 .vs/
+
+# Installer output (installer\build.ps1)
+/installer/Output/
