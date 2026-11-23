@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import 'hero_feed.dart';
 import 'models.dart';
 
 /// What the settings page shows about the game data.
@@ -34,6 +35,10 @@ class DataRepository {
   /// on disk: data downloaded by older versions of Tome doesn't have them,
   /// so the bundled copies stand in until the next update.
   static const _optionalFiles = ['patch', 'aghs_desc'];
+  /// Level 1 health/mana and role levels from Valve's hero datafeed (see
+  /// hero_feed.dart). Not from dotaconstants: refreshed after its data
+  /// changes, bundled copy until then.
+  static const _heroStats = 'hero_stats';
   static const _remoteBase =
       'https://raw.githubusercontent.com/odota/dotaconstants/master/build/';
   static const _checkEvery = Duration(hours: 24);
@@ -46,7 +51,7 @@ class DataRepository {
   /// Loads and parses all game data off the UI thread.
   Future<GameData> load() async {
     final raw = await _readDownloaded() ?? await _readBundled();
-    for (final f in _optionalFiles) {
+    for (final f in [..._optionalFiles, _heroStats]) {
       raw[f] = await _readOptional(f);
     }
     return Isolate.run(() => _parse(raw));
@@ -123,16 +128,34 @@ class DataRepository {
         current[f] = await _readOptional(f);
       }
       final changed = fresh.keys.any((f) => current[f] != fresh[f]);
+      final lastUpdate = File('${dir.path}${Platform.pathSeparator}last_update');
       if (changed) {
         for (final f in fresh.keys) {
           await File('${dir.path}${Platform.pathSeparator}$f.json')
               .writeAsString(fresh[f]!);
         }
-        await File('${dir.path}${Platform.pathSeparator}last_update')
-            .writeAsString(DateTime.now().toIso8601String());
+        await lastUpdate.writeAsString(DateTime.now().toIso8601String());
+      }
+
+      // Stats and roles change with the data (a patch, a new hero), so they
+      // are fetched whenever the saved copy is missing or older than the
+      // data: right after a change, and again the next day if Valve's feed
+      // failed. If it fails, the older copy stays.
+      final statsFile = File('${dir.path}${Platform.pathSeparator}$_heroStats.json');
+      final statsStale = !await statsFile.exists() ||
+          (await lastUpdate.exists() && (await statsFile.lastModified()).isBefore(await lastUpdate.lastModified()));
+      var statsUpdated = false;
+      if (statsStale) {
+        final heroes = jsonDecode(fresh['heroes']!) as Map<String, dynamic>;
+        final ids = [for (final h in heroes.values) if (h is Map && h['id'] is num) (h['id'] as num).toInt()];
+        final stats = await fetchHeroStats(ids);
+        if (stats != null) {
+          await statsFile.writeAsString(stats);
+          statsUpdated = true;
+        }
       }
       await stamp.writeAsString(DateTime.now().toIso8601String());
-      return changed;
+      return changed || statsUpdated;
     } catch (_) {
       return false; // offline or GitHub unreachable: keep current data
     }
@@ -173,5 +196,6 @@ GameData _parse(Map<String, String> raw) {
     heroAbilitiesJson: j('hero_abilities'),
     patchJson: raw['patch'] == null ? null : jsonDecode(raw['patch']!),
     aghsJson: raw['aghs_desc'] == null ? null : jsonDecode(raw['aghs_desc']!),
+    heroStatsJson: raw['hero_stats'] == null ? null : jsonDecode(raw['hero_stats']!),
   );
 }

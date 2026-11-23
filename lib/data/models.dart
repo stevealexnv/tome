@@ -226,6 +226,18 @@ class HeroData {
   List<String> abilityKeys;
   List<Talent> talents;
 
+  /// Role -> level 1 to 3, strongest first ("Support": 2, "Carry": 1), from
+  /// Valve's hero datafeed (see hero_feed.dart). Empty without it; [roles]
+  /// still lists the roles then.
+  Map<String, int> roleLevels = const {};
+
+  /// 1 (easy) to 3 (hard), from the same datafeed; null without it.
+  int? complexity;
+
+  /// The hero's place in the order heroes were added to Dota 2 (Anti-Mage
+  /// 1, Arc Warden 111), shown next to the name on dota2.com.
+  int? releaseOrder;
+
   /// Scepter first, then Shard; only the ones the hero has.
   List<AghsUpgrade> aghs = const [];
 
@@ -423,6 +435,7 @@ class GameData {
     required Map<String, dynamic> heroAbilitiesJson,
     Object? patchJson,
     Object? aghsJson,
+    Object? heroStatsJson,
   }) {
     final heroes = <String, HeroData>{};
     for (final v in heroesJson.values) {
@@ -512,7 +525,47 @@ class GameData {
       }
     }
 
+    _applyHeroStats(heroes, heroStatsJson);
+
     return GameData(heroes: heroes, items: items, abilities: abilities, patch: latestPatch(patchJson));
+  }
+}
+
+/// Adds level 1 health, mana, regen and armor, and role levels, from
+/// hero_stats.json (Valve's datafeed, keyed by hero id).
+void _applyHeroStats(Map<String, HeroData> heroes, Object? json) {
+  if (json is! Map) return;
+  final roleNames = asStringList(json['roles']);
+  final byId = json['heroes'];
+  if (byId is! Map) return;
+  String fmt(Object? v) {
+    if (v is! num) return '?';
+    return v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
+  }
+
+  for (final hero in heroes.values) {
+    final h = byId['${hero.id}'];
+    if (h is! Map) continue;
+    final levels = <String, int>{};
+    final r = h['roles'];
+    if (r is List) {
+      for (var i = 0; i < r.length && i < roleNames.length; i++) {
+        final l = r[i];
+        if (l is num && l > 0) levels[roleNames[i]] = l.toInt();
+      }
+    }
+    hero.roleLevels = Map.fromEntries(levels.entries.toList()..sort((a, b) => b.value.compareTo(a.value)));
+    if (h['complexity'] case final num c) hero.complexity = c.toInt();
+    if (h['order'] case final num o) hero.releaseOrder = o.toInt();
+    if (h['health'] is num) {
+      hero.stats.insertAll(0, [
+        LabelValue('Health', '${fmt(h['health'])} (+${fmt(h['health_regen'])}/s)'),
+        LabelValue('Mana', '${fmt(h['mana'])} (+${fmt(h['mana_regen'])}/s)'),
+      ]);
+      // The datafeed's armor includes Agility; dotaconstants' doesn't.
+      final i = hero.stats.indexWhere((s) => s.label == 'Base armor');
+      if (i >= 0 && h['armor'] is num) hero.stats[i] = LabelValue('Armor', fmt(h['armor']));
+    }
   }
 }
 

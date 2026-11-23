@@ -93,12 +93,40 @@ class _HeroDetail extends StatelessWidget {
         const SizedBox(width: 18),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(hero.name, style: t.headlineSmall),
+            Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+              Flexible(child: Text(hero.name, style: t.headlineSmall)),
+              // As on dota2.com: the hero's place in the order heroes
+              // were added to Dota 2.
+              if (hero.releaseOrder != null) ...[
+                const SizedBox(width: 10),
+                Tooltip(
+                  message: 'Hero #${hero.releaseOrder} added to Dota 2',
+                  waitDuration: const Duration(milliseconds: 500),
+                  child: Text('#${hero.releaseOrder}',
+                      style: t.titleMedium?.copyWith(color: TomeColors.textMuted, fontWeight: FontWeight.w500)),
+                ),
+              ],
+            ]),
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 6, children: [
               Pill(hero.primaryAttrName, color: attrColor),
               Pill(hero.attackType),
-              for (final r in hero.roles) Pill(r),
+              if (hero.complexity case final c?)
+                Tooltip(
+                  message: 'Complexity: $c of 3',
+                  waitDuration: const Duration(milliseconds: 500),
+                  child: Pill('Complexity', color: TomeColors.gold, trailing: _RoleDots(c, color: TomeColors.gold)),
+                ),
+              // With levels when known ("Support ●●○"), strongest first.
+              if (hero.roleLevels.isEmpty)
+                for (final r in hero.roles) Pill(r)
+              else
+                for (final MapEntry(key: r, value: level) in hero.roleLevels.entries)
+                  Tooltip(
+                    message: '$r: $level of 3',
+                    waitDuration: const Duration(milliseconds: 500),
+                    child: Pill(r, trailing: _RoleDots(level)),
+                  ),
             ]),
           ]),
         ),
@@ -150,6 +178,33 @@ class _HeroDetail extends StatelessWidget {
         const SectionTitle('Talents'),
         _TalentTree(talents: hero.talents),
       ],
+    ]);
+  }
+}
+
+/// A role's level as three same-size dots, the first [level] filled.
+/// (Drawn, not "●○" text: the two glyphs come from different fonts and
+/// render at different sizes.)
+class _RoleDots extends StatelessWidget {
+  const _RoleDots(this.level, {this.color = TomeColors.textMuted});
+
+  final int level;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      for (var i = 0; i < 3; i++)
+        Container(
+          width: 7,
+          height: 7,
+          margin: EdgeInsets.only(left: i == 0 ? 0 : 3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: i < level ? color : Colors.transparent,
+            border: Border.all(color: color, width: 1.2),
+          ),
+        ),
     ]);
   }
 }

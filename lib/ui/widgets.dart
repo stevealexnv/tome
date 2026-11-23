@@ -80,12 +80,13 @@ class SectionTitle extends StatelessWidget {
 
 /// Rounded pill, optionally tappable.
 class Pill extends StatelessWidget {
-  const Pill(this.label, {super.key, this.color, this.onTap, this.leading});
+  const Pill(this.label, {super.key, this.color, this.onTap, this.leading, this.trailing});
 
   final String label;
   final Color? color;
   final VoidCallback? onTap;
   final Widget? leading;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -101,6 +102,7 @@ class Pill extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (leading != null) ...[leading!, const SizedBox(width: 6)],
             Text(label, style: TextStyle(fontSize: 12, color: c, fontWeight: FontWeight.w600)),
+            if (trailing != null) ...[const SizedBox(width: 6), trailing!],
           ]),
         ),
       ),

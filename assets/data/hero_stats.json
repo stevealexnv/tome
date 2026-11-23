@@ -1,0 +1,2556 @@
+{
+ "version": 1,
+ "roles": [
+  "Carry",
+  "Support",
+  "Nuker",
+  "Disabler",
+  "Jungler",
+  "Durable",
+  "Escape",
+  "Pusher",
+  "Initiator"
+ ],
+ "heroes": {
+  "1": {
+   "roles": [
+    3,
+    0,
+    1,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0
+   ],
+   "health": 620,
+   "health_regen": 3.6,
+   "mana": 219,
+   "mana_regen": 0.6,
+   "armor": 6.17,
+   "complexity": 1,
+   "order": 1
+  },
+  "2": {
+   "roles": [
+    1,
+    0,
+    0,
+    2,
+    0,
+    3,
+    0,
+    0,
+    3
+   ],
+   "health": 700,
+   "health_regen": 4.5,
+   "mana": 291,
+   "mana_regen": 0.9,
+   "armor": 3.0,
+   "complexity": 1,
+   "order": 2
+  },
+  "3": {
+   "roles": [
+    0,
+    2,
+    1,
+    3,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   "health": 660,
+   "health_regen": 2.55,
+   "mana": 351,
+   "mana_regen": 1.15,
+   "armor": 3.83,
+   "complexity": 2,
+   "order": 70
+  },
+  "4": {
+   "roles": [
+    1,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "health": 680,
+   "health_regen": 2.65,
+   "mana": 279,
+   "mana_regen": 0.85,
+   "armor": 6.0,
+   "complexity": 1,
+   "order": 47
+  },
+  "5": {
+   "roles": [
+    0,
+    3,
+    2,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 540,
+   "health_regen": 1.95,
+   "mana": 315,
+   "mana_regen": 1.0,
+   "armor": 2.67,
+   "complexity": 1,
+   "order": 3
+  },
+  "6": {
+   "roles": [
+    2,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0
+   ],
+   "health": 520,
+   "health_regen": 1.85,
+   "mana": 255,
+   "mana_regen": 0.75,
+   "armor": 4.0,
+   "complexity": 1,
+   "order": 5
+  },
+  "7": {
+   "roles": [
+    0,
+    1,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    3
+   ],
+   "health": 640,
+   "health_regen": 3.2,
+   "mana": 291,
+   "mana_regen": 1.15,
+   "armor": 4.0,
+   "complexity": 2,
+   "order": 6
+  },
+  "8": {
+   "roles": [
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.5,
+   "mana": 243,
+   "mana_regen": 0.7,
+   "armor": 5.33,
+   "complexity": 1,
+   "order": 46
+  },
+  "9": {
+   "roles": [
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    2,
+    0,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.25,
+   "mana": 339,
+   "mana_regen": 1.5,
+   "armor": 2.33,
+   "complexity": 2,
+   "order": 10
+  },
+  "10": {
+   "roles": [
+    3,
+    0,
+    1,
+    1,
+    0,
+    2,
+    3,
+    0,
+    0
+   ],
+   "health": 520,
+   "health_regen": 2.1,
+   "mana": 303,
+   "mana_regen": 0.95,
+   "armor": 4.5,
+   "complexity": 3,
+   "order": 11
+  },
+  "11": {
+   "roles": [
+    2,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.15,
+   "mana": 267,
+   "mana_regen": 1.1,
+   "armor": 4.17,
+   "complexity": 2,
+   "order": 39
+  },
+  "12": {
+   "roles": [
+    2,
+    0,
+    1,
+    0,
+    0,
+    0,
+    2,
+    1,
+    0
+   ],
+   "health": 620,
+   "health_regen": 4.1,
+   "mana": 327,
+   "mana_regen": 1.05,
+   "armor": 4.33,
+   "complexity": 2,
+   "order": 75
+  },
+  "13": {
+   "roles": [
+    0,
+    0,
+    2,
+    3,
+    0,
+    0,
+    3,
+    0,
+    3
+   ],
+   "health": 540,
+   "health_regen": 2.2,
+   "mana": 351,
+   "mana_regen": 1.65,
+   "armor": 2.67,
+   "complexity": 2,
+   "order": 13
+  },
+  "14": {
+   "roles": [
+    0,
+    0,
+    1,
+    2,
+    0,
+    2,
+    0,
+    0,
+    2
+   ],
+   "health": 700,
+   "health_regen": 5.0,
+   "mana": 267,
+   "mana_regen": 0.8,
+   "armor": 2.17,
+   "complexity": 2,
+   "order": 14
+  },
+  "15": {
+   "roles": [
+    2,
+    0,
+    1,
+    0,
+    0,
+    2,
+    0,
+    1,
+    0
+   ],
+   "health": 640,
+   "health_regen": 3.2,
+   "mana": 327,
+   "mana_regen": 1.05,
+   "armor": 4.0,
+   "complexity": 1,
+   "order": 15
+  },
+  "16": {
+   "roles": [
+    0,
+    1,
+    2,
+    2,
+    0,
+    0,
+    2,
+    0,
+    3
+   ],
+   "health": 660,
+   "health_regen": 2.55,
+   "mana": 279,
+   "mana_regen": 0.85,
+   "armor": 4.17,
+   "complexity": 2,
+   "order": 16
+  },
+  "17": {
+   "roles": [
+    2,
+    0,
+    2,
+    1,
+    0,
+    0,
+    3,
+    0,
+    1
+   ],
+   "health": 620,
+   "health_regen": 2.6,
+   "mana": 363,
+   "mana_regen": 1.2,
+   "armor": 4.67,
+   "complexity": 2,
+   "order": 18
+  },
+  "18": {
+   "roles": [
+    2,
+    0,
+    1,
+    2,
+    0,
+    2,
+    0,
+    0,
+    2
+   ],
+   "health": 680,
+   "health_regen": 3.15,
+   "mana": 267,
+   "mana_regen": 0.8,
+   "armor": 3.0,
+   "complexity": 1,
+   "order": 19
+  },
+  "19": {
+   "roles": [
+    3,
+    0,
+    2,
+    1,
+    0,
+    2,
+    0,
+    2,
+    2
+   ],
+   "health": 800,
+   "health_regen": 4.0,
+   "mana": 303,
+   "mana_regen": 0.95,
+   "armor": 0.0,
+   "complexity": 2,
+   "order": 28
+  },
+  "20": {
+   "roles": [
+    0,
+    3,
+    1,
+    2,
+    0,
+    0,
+    1,
+    0,
+    2
+   ],
+   "health": 620,
+   "health_regen": 2.85,
+   "mana": 303,
+   "mana_regen": 0.95,
+   "armor": 3.83,
+   "complexity": 1,
+   "order": 21
+  },
+  "21": {
+   "roles": [
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    1,
+    0,
+    0
+   ],
+   "health": 560,
+   "health_regen": 2.55,
+   "mana": 291,
+   "mana_regen": 1.15,
+   "armor": 3.33,
+   "complexity": 2,
+   "order": 22
+  },
+  "22": {
+   "roles": [
+    1,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 620,
+   "health_regen": 2.35,
+   "mana": 351,
+   "mana_regen": 1.15,
+   "armor": 2.83,
+   "complexity": 1,
+   "order": 24
+  },
+  "23": {
+   "roles": [
+    2,
+    1,
+    1,
+    2,
+    0,
+    1,
+    0,
+    0,
+    2
+   ],
+   "health": 680,
+   "health_regen": 3.15,
+   "mana": 291,
+   "mana_regen": 0.9,
+   "armor": 4.33,
+   "complexity": 2,
+   "order": 49
+  },
+  "25": {
+   "roles": [
+    1,
+    1,
+    3,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.25,
+   "mana": 411,
+   "mana_regen": 1.4,
+   "armor": 3.5,
+   "complexity": 1,
+   "order": 8
+  },
+  "26": {
+   "roles": [
+    0,
+    2,
+    3,
+    3,
+    0,
+    0,
+    0,
+    0,
+    2
+   ],
+   "health": 560,
+   "health_regen": 2.3,
+   "mana": 303,
+   "mana_regen": 0.95,
+   "armor": 3.0,
+   "complexity": 1,
+   "order": 9
+  },
+  "27": {
+   "roles": [
+    0,
+    2,
+    2,
+    3,
+    0,
+    0,
+    0,
+    3,
+    1
+   ],
+   "health": 600,
+   "health_regen": 3.0,
+   "mana": 351,
+   "mana_regen": 1.15,
+   "armor": 4.67,
+   "complexity": 1,
+   "order": 17
+  },
+  "28": {
+   "roles": [
+    2,
+    0,
+    0,
+    1,
+    0,
+    2,
+    1,
+    0,
+    2
+   ],
+   "health": 620,
+   "health_regen": 2.35,
+   "mana": 255,
+   "mana_regen": 0.75,
+   "armor": 4.83,
+   "complexity": 1,
+   "order": 25
+  },
+  "29": {
+   "roles": [
+    1,
+    0,
+    1,
+    2,
+    0,
+    3,
+    0,
+    0,
+    3
+   ],
+   "health": 700,
+   "health_regen": 2.75,
+   "mana": 315,
+   "mana_regen": 1.0,
+   "armor": 2.5,
+   "complexity": 1,
+   "order": 20
+  },
+  "30": {
+   "roles": [
+    0,
+    3,
+    2,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.25,
+   "mana": 339,
+   "mana_regen": 1.1,
+   "armor": 2.17,
+   "complexity": 1,
+   "order": 23
+  },
+  "31": {
+   "roles": [
+    0,
+    3,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.5,
+   "mana": 411,
+   "mana_regen": 0.4,
+   "armor": 1.83,
+   "complexity": 1,
+   "order": 7
+  },
+  "32": {
+   "roles": [
+    2,
+    0,
+    0,
+    1,
+    0,
+    0,
+    2,
+    0,
+    0
+   ],
+   "health": 560,
+   "health_regen": 4.8,
+   "mana": 243,
+   "mana_regen": 0.7,
+   "armor": 5.0,
+   "complexity": 1,
+   "order": 48
+  },
+  "33": {
+   "roles": [
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    0,
+    2,
+    2
+   ],
+   "health": 620,
+   "health_regen": 2.35,
+   "mana": 315,
+   "mana_regen": 1.5,
+   "armor": 3.33,
+   "complexity": 2,
+   "order": 26
+  },
+  "34": {
+   "roles": [
+    1,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    2,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.5,
+   "mana": 435,
+   "mana_regen": 2.0,
+   "armor": 4.83,
+   "complexity": 2,
+   "order": 40
+  },
+  "35": {
+   "roles": [
+    3,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.15,
+   "mana": 255,
+   "mana_regen": 0.75,
+   "armor": 4.5,
+   "complexity": 1,
+   "order": 34
+  },
+  "36": {
+   "roles": [
+    1,
+    0,
+    2,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   "health": 560,
+   "health_regen": 2.05,
+   "mana": 351,
+   "mana_regen": 1.15,
+   "armor": 4.0,
+   "complexity": 1,
+   "order": 12
+  },
+  "37": {
+   "roles": [
+    0,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    2
+   ],
+   "health": 640,
+   "health_regen": 2.45,
+   "mana": 375,
+   "mana_regen": 1.25,
+   "armor": 2.67,
+   "complexity": 1,
+   "order": 59
+  },
+  "38": {
+   "roles": [
+    0,
+    0,
+    1,
+    2,
+    0,
+    2,
+    0,
+    0,
+    2
+   ],
+   "health": 680,
+   "health_regen": 2.65,
+   "mana": 267,
+   "mana_regen": 0.8,
+   "armor": 2.17,
+   "complexity": 2,
+   "order": 36
+  },
+  "39": {
+   "roles": [
+    1,
+    0,
+    3,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.25,
+   "mana": 375,
+   "mana_regen": 1.25,
+   "armor": 3.33,
+   "complexity": 2,
+   "order": 51
+  },
+  "40": {
+   "roles": [
+    0,
+    2,
+    1,
+    1,
+    0,
+    0,
+    0,
+    1,
+    1
+   ],
+   "health": 580,
+   "health_regen": 2.15,
+   "mana": 303,
+   "mana_regen": 0.95,
+   "armor": 4.17,
+   "complexity": 1,
+   "order": 30
+  },
+  "41": {
+   "roles": [
+    2,
+    0,
+    0,
+    2,
+    0,
+    1,
+    1,
+    0,
+    3
+   ],
+   "health": 600,
+   "health_regen": 3.0,
+   "mana": 255,
+   "mana_regen": 0.75,
+   "armor": 4.0,
+   "complexity": 2,
+   "order": 27
+  },
+  "42": {
+   "roles": [
+    2,
+    1,
+    0,
+    2,
+    0,
+    3,
+    0,
+    0,
+    1
+   ],
+   "health": 640,
+   "health_regen": 2.7,
+   "mana": 267,
+   "mana_regen": 0.8,
+   "armor": 2.67,
+   "complexity": 1,
+   "order": 52
+  },
+  "43": {
+   "roles": [
+    1,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    3,
+    0
+   ],
+   "health": 620,
+   "health_regen": 2.35,
+   "mana": 363,
+   "mana_regen": 1.7,
+   "armor": 3.83,
+   "complexity": 1,
+   "order": 62
+  },
+  "44": {
+   "roles": [
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.9,
+   "mana": 255,
+   "mana_regen": 0.75,
+   "armor": 4.67,
+   "complexity": 1,
+   "order": 80
+  },
+  "45": {
+   "roles": [
+    0,
+    0,
+    2,
+    0,
+    0,
+    0,
+    0,
+    2,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.15,
+   "mana": 423,
+   "mana_regen": 2.2,
+   "armor": 2.67,
+   "complexity": 2,
+   "order": 35
+  },
+  "46": {
+   "roles": [
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0
+   ],
+   "health": 620,
+   "health_regen": 2.1,
+   "mana": 315,
+   "mana_regen": 1.0,
+   "armor": 3.83,
+   "complexity": 2,
+   "order": 86
+  },
+  "47": {
+   "roles": [
+    1,
+    0,
+    0,
+    1,
+    0,
+    2,
+    0,
+    0,
+    1
+   ],
+   "health": 620,
+   "health_regen": 2.35,
+   "mana": 279,
+   "mana_regen": 0.85,
+   "armor": 1.5,
+   "complexity": 1,
+   "order": 29
+  },
+  "48": {
+   "roles": [
+    2,
+    0,
+    2,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0
+   ],
+   "health": 620,
+   "health_regen": 2.6,
+   "mana": 351,
+   "mana_regen": 1.15,
+   "armor": 6.0,
+   "complexity": 1,
+   "order": 82
+  },
+  "49": {
+   "roles": [
+    2,
+    0,
+    1,
+    2,
+    0,
+    2,
+    0,
+    3,
+    1
+   ],
+   "health": 620,
+   "health_regen": 2.35,
+   "mana": 291,
+   "mana_regen": 0.9,
+   "armor": 2.33,
+   "complexity": 1,
+   "order": 58
+  },
+  "50": {
+   "roles": [
+    0,
+    3,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.15,
+   "mana": 375,
+   "mana_regen": 1.55,
+   "armor": 3.33,
+   "complexity": 1,
+   "order": 4
+  },
+  "51": {
+   "roles": [
+    0,
+    0,
+    1,
+    2,
+    0,
+    1,
+    0,
+    0,
+    3
+   ],
+   "health": 720,
+   "health_regen": 3.1,
+   "mana": 291,
+   "mana_regen": 0.9,
+   "armor": 3.17,
+   "complexity": 2,
+   "order": 31
+  },
+  "52": {
+   "roles": [
+    1,
+    1,
+    3,
+    1,
+    0,
+    0,
+    0,
+    3,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.5,
+   "mana": 339,
+   "mana_regen": 1.1,
+   "armor": 3.83,
+   "complexity": 1,
+   "order": 38
+  },
+  "53": {
+   "roles": [
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    3,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.15,
+   "mana": 339,
+   "mana_regen": 1.1,
+   "armor": 2.33,
+   "complexity": 2,
+   "order": 32
+  },
+  "54": {
+   "roles": [
+    2,
+    0,
+    0,
+    1,
+    0,
+    2,
+    1,
+    0,
+    0
+   ],
+   "health": 660,
+   "health_regen": 2.55,
+   "mana": 255,
+   "mana_regen": 0.75,
+   "armor": 3.5,
+   "complexity": 2,
+   "order": 61
+  },
+  "55": {
+   "roles": [
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    1,
+    0,
+    1
+   ],
+   "health": 600,
+   "health_regen": 3.5,
+   "mana": 351,
+   "mana_regen": 1.15,
+   "armor": 5.17,
+   "complexity": 1,
+   "order": 33
+  },
+  "56": {
+   "roles": [
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    1,
+    0
+   ],
+   "health": 560,
+   "health_regen": 2.05,
+   "mana": 327,
+   "mana_regen": 1.05,
+   "armor": 4.17,
+   "complexity": 2,
+   "order": 68
+  },
+  "57": {
+   "roles": [
+    0,
+    2,
+    1,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   "health": 640,
+   "health_regen": 2.45,
+   "mana": 291,
+   "mana_regen": 0.9,
+   "armor": 4.5,
+   "complexity": 1,
+   "order": 57
+  },
+  "58": {
+   "roles": [
+    0,
+    2,
+    0,
+    1,
+    0,
+    1,
+    0,
+    2,
+    0
+   ],
+   "health": 540,
+   "health_regen": 1.95,
+   "mana": 339,
+   "mana_regen": 1.6,
+   "armor": 4.17,
+   "complexity": 2,
+   "order": 37
+  },
+  "59": {
+   "roles": [
+    2,
+    0,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    1
+   ],
+   "health": 640,
+   "health_regen": 2.2,
+   "mana": 216,
+   "mana_regen": 0.9,
+   "armor": 1.67,
+   "complexity": 1,
+   "order": 54
+  },
+  "60": {
+   "roles": [
+    1,
+    0,
+    1,
+    2,
+    0,
+    2,
+    0,
+    0,
+    2
+   ],
+   "health": 660,
+   "health_regen": 2.55,
+   "mana": 255,
+   "mana_regen": 1.0,
+   "armor": 5.0,
+   "complexity": 1,
+   "order": 42
+  },
+  "61": {
+   "roles": [
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    3,
+    3,
+    0
+   ],
+   "health": 560,
+   "health_regen": 2.05,
+   "mana": 291,
+   "mana_regen": 0.9,
+   "armor": 2.33,
+   "complexity": 2,
+   "order": 53
+  },
+  "62": {
+   "roles": [
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.65,
+   "mana": 315,
+   "mana_regen": 1.5,
+   "armor": 8.5,
+   "complexity": 1,
+   "order": 64
+  },
+  "63": {
+   "roles": [
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0
+   ],
+   "health": 520,
+   "health_regen": 2.85,
+   "mana": 315,
+   "mana_regen": 1.5,
+   "armor": 3.83,
+   "complexity": 2,
+   "order": 41
+  },
+  "64": {
+   "roles": [
+    0,
+    1,
+    2,
+    1,
+    0,
+    0,
+    0,
+    2,
+    0
+   ],
+   "health": 700,
+   "health_regen": 2.75,
+   "mana": 387,
+   "mana_regen": 1.55,
+   "armor": 3.5,
+   "complexity": 1,
+   "order": 55
+  },
+  "65": {
+   "roles": [
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    1,
+    0,
+    3
+   ],
+   "health": 660,
+   "health_regen": 3.55,
+   "mana": 351,
+   "mana_regen": 1.15,
+   "armor": 3.17,
+   "complexity": 2,
+   "order": 56
+  },
+  "66": {
+   "roles": [
+    0,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    0
+   ],
+   "health": 660,
+   "health_regen": 2.55,
+   "mana": 303,
+   "mana_regen": 1.45,
+   "armor": 1.5,
+   "complexity": 3,
+   "order": 50
+  },
+  "67": {
+   "roles": [
+    3,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0
+   ],
+   "health": 640,
+   "health_regen": 3.7,
+   "mana": 267,
+   "mana_regen": 0.8,
+   "armor": 4.83,
+   "complexity": 2,
+   "order": 44
+  },
+  "68": {
+   "roles": [
+    0,
+    2,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.25,
+   "mana": 351,
+   "mana_regen": 1.15,
+   "armor": 2.33,
+   "complexity": 2,
+   "order": 43
+  },
+  "69": {
+   "roles": [
+    1,
+    0,
+    1,
+    2,
+    0,
+    2,
+    0,
+    0,
+    2
+   ],
+   "health": 680,
+   "health_regen": 3.06,
+   "mana": 255,
+   "mana_regen": 0.75,
+   "armor": 3.5,
+   "complexity": 2,
+   "order": 45
+  },
+  "70": {
+   "roles": [
+    2,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   "health": 700,
+   "health_regen": 3.5,
+   "mana": 267,
+   "mana_regen": 0.8,
+   "armor": 4.0,
+   "complexity": 1,
+   "order": 63
+  },
+  "71": {
+   "roles": [
+    1,
+    0,
+    0,
+    2,
+    0,
+    2,
+    1,
+    0,
+    2
+   ],
+   "health": 760,
+   "health_regen": 4.05,
+   "mana": 243,
+   "mana_regen": 1.2,
+   "armor": 3.83,
+   "complexity": 1,
+   "order": 66
+  },
+  "72": {
+   "roles": [
+    3,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 640,
+   "health_regen": 2.45,
+   "mana": 327,
+   "mana_regen": 1.05,
+   "armor": 5.17,
+   "complexity": 1,
+   "order": 78
+  },
+  "73": {
+   "roles": [
+    2,
+    1,
+    1,
+    1,
+    0,
+    2,
+    0,
+    0,
+    1
+   ],
+   "health": 660,
+   "health_regen": 2.55,
+   "mana": 375,
+   "mana_regen": 1.25,
+   "armor": 3.17,
+   "complexity": 1,
+   "order": 60
+  },
+  "74": {
+   "roles": [
+    1,
+    0,
+    3,
+    2,
+    0,
+    0,
+    1,
+    1,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.15,
+   "mana": 339,
+   "mana_regen": 1.1,
+   "armor": 1.33,
+   "complexity": 3,
+   "order": 67
+  },
+  "75": {
+   "roles": [
+    1,
+    1,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    2
+   ],
+   "health": 580,
+   "health_regen": 2.15,
+   "mana": 375,
+   "mana_regen": 1.25,
+   "armor": 3.67,
+   "complexity": 2,
+   "order": 65
+  },
+  "76": {
+   "roles": [
+    2,
+    0,
+    2,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 620,
+   "health_regen": 3.1,
+   "mana": 435,
+   "mana_regen": 1.5,
+   "armor": 2.83,
+   "complexity": 2,
+   "order": 69
+  },
+  "77": {
+   "roles": [
+    2,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    3,
+    0
+   ],
+   "health": 760,
+   "health_regen": 3.05,
+   "mana": 351,
+   "mana_regen": 1.15,
+   "armor": 3.0,
+   "complexity": 2,
+   "order": 72
+  },
+  "78": {
+   "roles": [
+    1,
+    0,
+    1,
+    2,
+    0,
+    2,
+    0,
+    0,
+    3
+   ],
+   "health": 680,
+   "health_regen": 2.9,
+   "mana": 279,
+   "mana_regen": 0.85,
+   "armor": 4.17,
+   "complexity": 3,
+   "order": 74
+  },
+  "79": {
+   "roles": [
+    0,
+    2,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "health": 660,
+   "health_regen": 2.55,
+   "mana": 339,
+   "mana_regen": 1.1,
+   "armor": 3.0,
+   "complexity": 2,
+   "order": 71
+  },
+  "80": {
+   "roles": [
+    2,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    3,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.25,
+   "mana": 231,
+   "mana_regen": 0.65,
+   "armor": 3.67,
+   "complexity": 3,
+   "order": 73
+  },
+  "81": {
+   "roles": [
+    3,
+    0,
+    0,
+    2,
+    0,
+    2,
+    0,
+    2,
+    1
+   ],
+   "health": 680,
+   "health_regen": 2.65,
+   "mana": 291,
+   "mana_regen": 0.9,
+   "armor": 5.0,
+   "complexity": 1,
+   "order": 79
+  },
+  "82": {
+   "roles": [
+    2,
+    0,
+    2,
+    1,
+    0,
+    0,
+    2,
+    1,
+    1
+   ],
+   "health": 660,
+   "health_regen": 2.55,
+   "mana": 291,
+   "mana_regen": 1.15,
+   "armor": 5.83,
+   "complexity": 3,
+   "order": 91
+  },
+  "83": {
+   "roles": [
+    0,
+    3,
+    0,
+    1,
+    0,
+    1,
+    1,
+    0,
+    2
+   ],
+   "health": 700,
+   "health_regen": 2.75,
+   "mana": 279,
+   "mana_regen": 1.1,
+   "armor": 3.5,
+   "complexity": 2,
+   "order": 76
+  },
+  "84": {
+   "roles": [
+    0,
+    2,
+    2,
+    2,
+    0,
+    1,
+    0,
+    0,
+    1
+   ],
+   "health": 720,
+   "health_regen": 4.1,
+   "mana": 120,
+   "mana_regen": 0.0,
+   "armor": 6.33,
+   "complexity": 1,
+   "order": 77
+  },
+  "85": {
+   "roles": [
+    0,
+    2,
+    1,
+    1,
+    0,
+    2,
+    0,
+    0,
+    0
+   ],
+   "health": 640,
+   "health_regen": 1.7,
+   "mana": 399,
+   "mana_regen": 1.85,
+   "armor": 2.17,
+   "complexity": 1,
+   "order": 84
+  },
+  "86": {
+   "roles": [
+    0,
+    2,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 620,
+   "health_regen": 2.35,
+   "mana": 363,
+   "mana_regen": 1.7,
+   "armor": 4.83,
+   "complexity": 3,
+   "order": 81
+  },
+  "87": {
+   "roles": [
+    0,
+    2,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "health": 620,
+   "health_regen": 2.35,
+   "mana": 327,
+   "mana_regen": 1.05,
+   "armor": 2.5,
+   "complexity": 2,
+   "order": 85
+  },
+  "88": {
+   "roles": [
+    0,
+    0,
+    2,
+    2,
+    0,
+    0,
+    1,
+    0,
+    2
+   ],
+   "health": 540,
+   "health_regen": 3.7,
+   "mana": 327,
+   "mana_regen": 1.05,
+   "armor": 4.0,
+   "complexity": 2,
+   "order": 88
+  },
+  "89": {
+   "roles": [
+    3,
+    1,
+    0,
+    2,
+    0,
+    0,
+    1,
+    2,
+    1
+   ],
+   "health": 620,
+   "health_regen": 3.1,
+   "mana": 303,
+   "mana_regen": 0.95,
+   "armor": 4.67,
+   "complexity": 2,
+   "order": 87
+  },
+  "90": {
+   "roles": [
+    0,
+    3,
+    2,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 560,
+   "health_regen": 2.05,
+   "mana": 363,
+   "mana_regen": 1.2,
+   "armor": 2.5,
+   "complexity": 2,
+   "order": 89
+  },
+  "91": {
+   "roles": [
+    0,
+    3,
+    1,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.15,
+   "mana": 327,
+   "mana_regen": 1.05,
+   "armor": 3.33,
+   "complexity": 3,
+   "order": 83
+  },
+  "92": {
+   "roles": [
+    0,
+    1,
+    2,
+    1,
+    0,
+    1,
+    0,
+    1,
+    0
+   ],
+   "health": 640,
+   "health_regen": 2.45,
+   "mana": 339,
+   "mana_regen": 1.1,
+   "armor": 2.0,
+   "complexity": 3,
+   "order": 90
+  },
+  "93": {
+   "roles": [
+    2,
+    0,
+    1,
+    1,
+    0,
+    0,
+    3,
+    0,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.25,
+   "mana": 267,
+   "mana_regen": 0.8,
+   "armor": 3.5,
+   "complexity": 2,
+   "order": 94
+  },
+  "94": {
+   "roles": [
+    3,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   "health": 200,
+   "health_regen": 0.25,
+   "mana": 387,
+   "mana_regen": 1.3,
+   "armor": 2.67,
+   "complexity": 1,
+   "order": 96
+  },
+  "95": {
+   "roles": [
+    3,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    2,
+    0
+   ],
+   "health": 620,
+   "health_regen": 3.35,
+   "mana": 231,
+   "mana_regen": 0.65,
+   "armor": 3.0,
+   "complexity": 2,
+   "order": 97
+  },
+  "96": {
+   "roles": [
+    0,
+    0,
+    1,
+    1,
+    0,
+    3,
+    1,
+    0,
+    3
+   ],
+   "health": 760,
+   "health_regen": 5.8,
+   "mana": 255,
+   "mana_regen": 0.75,
+   "armor": 0.5,
+   "complexity": 1,
+   "order": 93
+  },
+  "97": {
+   "roles": [
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    1,
+    0,
+    3
+   ],
+   "health": 680,
+   "health_regen": 2.9,
+   "mana": 315,
+   "mana_regen": 1.5,
+   "armor": 3.33,
+   "complexity": 2,
+   "order": 92
+  },
+  "98": {
+   "roles": [
+    0,
+    0,
+    3,
+    0,
+    0,
+    2,
+    2,
+    0,
+    0
+   ],
+   "health": 660,
+   "health_regen": 2.55,
+   "mana": 363,
+   "mana_regen": 1.7,
+   "armor": 2.17,
+   "complexity": 2,
+   "order": 95
+  },
+  "99": {
+   "roles": [
+    2,
+    0,
+    1,
+    0,
+    0,
+    3,
+    0,
+    0,
+    1
+   ],
+   "health": 640,
+   "health_regen": 3.2,
+   "mana": 243,
+   "mana_regen": 1.1,
+   "armor": 3.83,
+   "complexity": 1,
+   "order": 99
+  },
+  "100": {
+   "roles": [
+    0,
+    0,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    2
+   ],
+   "health": 660,
+   "health_regen": 3.3,
+   "mana": 291,
+   "mana_regen": 1.4,
+   "armor": 4.83,
+   "complexity": 1,
+   "order": 98
+  },
+  "101": {
+   "roles": [
+    0,
+    2,
+    3,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 640,
+   "health_regen": 2.45,
+   "mana": 375,
+   "mana_regen": 1.75,
+   "armor": 0.17,
+   "complexity": 1,
+   "order": 100
+  },
+  "102": {
+   "roles": [
+    1,
+    2,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    0
+   ],
+   "health": 620,
+   "health_regen": 3.1,
+   "mana": 303,
+   "mana_regen": 0.95,
+   "armor": 2.67,
+   "complexity": 1,
+   "order": 102
+  },
+  "103": {
+   "roles": [
+    0,
+    0,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    2
+   ],
+   "health": 720,
+   "health_regen": 3.35,
+   "mana": 351,
+   "mana_regen": 1.4,
+   "armor": 2.67,
+   "complexity": 2,
+   "order": 101
+  },
+  "104": {
+   "roles": [
+    1,
+    0,
+    1,
+    2,
+    0,
+    1,
+    0,
+    0,
+    1
+   ],
+   "health": 700,
+   "health_regen": 2.75,
+   "mana": 315,
+   "mana_regen": 1.0,
+   "armor": 2.0,
+   "complexity": 1,
+   "order": 105
+  },
+  "105": {
+   "roles": [
+    0,
+    0,
+    3,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.9,
+   "mana": 375,
+   "mana_regen": 1.75,
+   "armor": 4.67,
+   "complexity": 2,
+   "order": 108
+  },
+  "106": {
+   "roles": [
+    2,
+    0,
+    1,
+    1,
+    0,
+    0,
+    3,
+    0,
+    1
+   ],
+   "health": 620,
+   "health_regen": 2.6,
+   "mana": 315,
+   "mana_regen": 1.0,
+   "armor": 3.5,
+   "complexity": 2,
+   "order": 103
+  },
+  "107": {
+   "roles": [
+    0,
+    0,
+    2,
+    1,
+    0,
+    1,
+    2,
+    0,
+    1
+   ],
+   "health": 660,
+   "health_regen": 3.3,
+   "mana": 279,
+   "mana_regen": 0.85,
+   "armor": 2.83,
+   "complexity": 3,
+   "order": 104
+  },
+  "108": {
+   "roles": [
+    0,
+    1,
+    1,
+    1,
+    0,
+    1,
+    2,
+    0,
+    0
+   ],
+   "health": 700,
+   "health_regen": 2.75,
+   "mana": 291,
+   "mana_regen": 0.9,
+   "armor": 5.0,
+   "complexity": 2,
+   "order": 112
+  },
+  "109": {
+   "roles": [
+    3,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    2,
+    0
+   ],
+   "health": 560,
+   "health_regen": 2.3,
+   "mana": 303,
+   "mana_regen": 0.95,
+   "armor": 9.83,
+   "complexity": 2,
+   "order": 107
+  },
+  "110": {
+   "roles": [
+    0,
+    2,
+    3,
+    1,
+    0,
+    0,
+    2,
+    0,
+    2
+   ],
+   "health": 660,
+   "health_regen": 4.3,
+   "mana": 267,
+   "mana_regen": 0.8,
+   "armor": 1.0,
+   "complexity": 2,
+   "order": 106
+  },
+  "111": {
+   "roles": [
+    0,
+    3,
+    3,
+    2,
+    0,
+    0,
+    1,
+    0,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.25,
+   "mana": 387,
+   "mana_regen": 1.8,
+   "armor": 3.5,
+   "complexity": 3,
+   "order": 109
+  },
+  "112": {
+   "roles": [
+    0,
+    3,
+    1,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 640,
+   "health_regen": 2.45,
+   "mana": 387,
+   "mana_regen": 1.8,
+   "armor": 3.67,
+   "complexity": 2,
+   "order": 110
+  },
+  "113": {
+   "roles": [
+    3,
+    0,
+    1,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0
+   ],
+   "health": 600,
+   "health_regen": 2.25,
+   "mana": 363,
+   "mana_regen": 1.2,
+   "armor": 3.67,
+   "complexity": 3,
+   "order": 111
+  },
+  "114": {
+   "roles": [
+    2,
+    0,
+    0,
+    1,
+    0,
+    0,
+    2,
+    0,
+    1
+   ],
+   "health": 580,
+   "health_regen": 2.9,
+   "mana": 315,
+   "mana_regen": 1.0,
+   "armor": 4.83,
+   "complexity": 2,
+   "order": 113
+  },
+  "119": {
+   "roles": [
+    0,
+    2,
+    2,
+    1,
+    0,
+    0,
+    2,
+    0,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.15,
+   "mana": 339,
+   "mana_regen": 1.1,
+   "armor": 3.0,
+   "complexity": 2,
+   "order": 114
+  },
+  "120": {
+   "roles": [
+    2,
+    0,
+    2,
+    1,
+    0,
+    1,
+    2,
+    0,
+    2
+   ],
+   "health": 600,
+   "health_regen": 2.25,
+   "mana": 267,
+   "mana_regen": 0.8,
+   "armor": 3.83,
+   "complexity": 2,
+   "order": 115
+  },
+  "121": {
+   "roles": [
+    0,
+    2,
+    2,
+    2,
+    0,
+    0,
+    1,
+    0,
+    0
+   ],
+   "health": 620,
+   "health_regen": 2.35,
+   "mana": 375,
+   "mana_regen": 1.25,
+   "armor": 3.0,
+   "complexity": 2,
+   "order": 116
+  },
+  "123": {
+   "roles": [
+    0,
+    2,
+    2,
+    1,
+    0,
+    0,
+    2,
+    0,
+    0
+   ],
+   "health": 520,
+   "health_regen": 1.85,
+   "mana": 327,
+   "mana_regen": 1.05,
+   "armor": 3.67,
+   "complexity": 2,
+   "order": 120
+  },
+  "126": {
+   "roles": [
+    2,
+    0,
+    2,
+    1,
+    0,
+    0,
+    3,
+    0,
+    0
+   ],
+   "health": 640,
+   "health_regen": 2.45,
+   "mana": 363,
+   "mana_regen": 1.2,
+   "armor": 2.67,
+   "complexity": 2,
+   "order": 119
+  },
+  "128": {
+   "roles": [
+    0,
+    1,
+    3,
+    1,
+    0,
+    0,
+    1,
+    0,
+    0
+   ],
+   "health": 620,
+   "health_regen": 2.85,
+   "mana": 327,
+   "mana_regen": 1.05,
+   "armor": 3.67,
+   "complexity": 1,
+   "order": 118
+  },
+  "129": {
+   "roles": [
+    1,
+    0,
+    0,
+    2,
+    0,
+    3,
+    0,
+    0,
+    2
+   ],
+   "health": 660,
+   "health_regen": 2.55,
+   "mana": 327,
+   "mana_regen": 1.55,
+   "armor": 3.0,
+   "complexity": 1,
+   "order": 117
+  },
+  "131": {
+   "roles": [
+    0,
+    2,
+    2,
+    1,
+    0,
+    0,
+    2,
+    0,
+    0
+   ],
+   "health": 620,
+   "health_regen": 2.35,
+   "mana": 375,
+   "mana_regen": 1.25,
+   "armor": 2.83,
+   "complexity": 2,
+   "order": 125
+  },
+  "135": {
+   "roles": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    0
+   ],
+   "health": 700,
+   "health_regen": 3.0,
+   "mana": 315,
+   "mana_regen": 1.0,
+   "armor": 4.33,
+   "complexity": 1,
+   "order": 121
+  },
+  "136": {
+   "roles": [
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    1,
+    0,
+    2
+   ],
+   "health": 660,
+   "health_regen": 2.55,
+   "mana": 303,
+   "mana_regen": 0.95,
+   "armor": 3.67,
+   "complexity": 2,
+   "order": 122
+  },
+  "137": {
+   "roles": [
+    0,
+    0,
+    0,
+    2,
+    0,
+    3,
+    0,
+    0,
+    3
+   ],
+   "health": 720,
+   "health_regen": 2.85,
+   "mana": 267,
+   "mana_regen": 0.8,
+   "armor": 4.5,
+   "complexity": 1,
+   "order": 123
+  },
+  "138": {
+   "roles": [
+    3,
+    0,
+    2,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "health": 580,
+   "health_regen": 2.15,
+   "mana": 351,
+   "mana_regen": 1.15,
+   "armor": 3.5,
+   "complexity": 1,
+   "order": 124
+  },
+  "145": {
+   "roles": [
+    3,
+    0,
+    0,
+    1,
+    0,
+    0,
+    2,
+    0,
+    0
+   ],
+   "health": 600,
+   "health_regen": 3.5,
+   "mana": 315,
+   "mana_regen": 1.25,
+   "armor": 5.5,
+   "complexity": 3,
+   "order": 126
+  },
+  "155": {
+   "roles": [
+    0,
+    3,
+    0,
+    1,
+    0,
+    2,
+    0,
+    0,
+    0
+   ],
+   "health": 680,
+   "health_regen": 2.65,
+   "mana": 327,
+   "mana_regen": 1.05,
+   "armor": 4.33,
+   "complexity": 2,
+   "order": 127
+  }
+ }
+}
