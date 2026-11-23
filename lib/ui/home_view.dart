@@ -156,9 +156,18 @@ class TomeHomeState extends State<TomeHome> {
       setState(() => _stack.add(ref));
     } else {
       Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => _DetailPage(data: widget.data, ref: ref, onOpen: _open),
+        builder: (_) => _DetailPage(data: widget.data, ref: ref, onOpen: _open, onSearch: searchFor),
       ));
     }
+  }
+
+  /// Puts [query] in the search box and runs it (a mechanic tag was
+  /// clicked). On a phone, goes back to the list first.
+  void searchFor(String query) {
+    if (!_isWide) Navigator.of(context).popUntil((r) => r.isFirst);
+    _controller.value = TextEditingValue(text: query, selection: TextSelection.collapsed(offset: query.length));
+    _runQuery(query);
+    _focus.requestFocus();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -239,7 +248,7 @@ class TomeHomeState extends State<TomeHome> {
             Expanded(
               child: current == null
                   ? const _EmptyState()
-                  : DetailView(data: widget.data, ref: current, onOpen: _open),
+                  : DetailView(data: widget.data, ref: current, onOpen: _open, onSearch: searchFor),
             ),
           ]),
         ),
@@ -382,11 +391,12 @@ class _EmptyState extends StatelessWidget {
 }
 
 class _DetailPage extends StatelessWidget {
-  const _DetailPage({required this.data, required this.ref, required this.onOpen});
+  const _DetailPage({required this.data, required this.ref, required this.onOpen, this.onSearch});
 
   final GameData data;
   final EntryRef ref;
   final OpenRef onOpen;
+  final SearchFor? onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -404,7 +414,7 @@ class _DetailPage extends StatelessWidget {
         autofocus: true,
         child: Scaffold(
           appBar: AppBar(title: Text(title ?? '')),
-          body: DetailView(data: data, ref: ref, onOpen: onOpen),
+          body: DetailView(data: data, ref: ref, onOpen: onOpen, onSearch: onSearch),
         ),
       ),
     );

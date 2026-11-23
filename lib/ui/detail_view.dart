@@ -1,11 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/mechanics.dart';
 import '../data/models.dart';
 import '../voice/voice_player.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 typedef OpenRef = void Function(EntryRef ref);
+
+/// Runs a search, like clicking a mechanic tag does ("stun").
+typedef SearchFor = void Function(String query);
 
 /// Plays a voice line for a clicked hero or ability (nothing for items, or
 /// when voice lines are off or not imported). Only on clicks: browsing the
@@ -23,24 +27,25 @@ void playVoiceFor(EntryRef ref) {
 
 /// Shows the hero, item or ability that [ref] points to.
 class DetailView extends StatelessWidget {
-  const DetailView({super.key, required this.data, required this.ref, required this.onOpen});
+  const DetailView({super.key, required this.data, required this.ref, required this.onOpen, this.onSearch});
 
   final GameData data;
   final EntryRef ref;
   final OpenRef onOpen;
+  final SearchFor? onSearch;
 
   @override
   Widget build(BuildContext context) {
     final Widget body = switch (ref.kind) {
       EntryKind.hero => data.heroes[ref.key] == null
           ? const _Missing()
-          : _HeroDetail(hero: data.heroes[ref.key]!, data: data, onOpen: onOpen),
+          : _HeroDetail(hero: data.heroes[ref.key]!, data: data, onOpen: onOpen, onSearch: onSearch),
       EntryKind.item => data.items[ref.key] == null
           ? const _Missing()
-          : _ItemDetail(item: data.items[ref.key]!, data: data, onOpen: onOpen),
+          : _ItemDetail(item: data.items[ref.key]!, data: data, onOpen: onOpen, onSearch: onSearch),
       EntryKind.ability => data.abilities[ref.key] == null
           ? const _Missing()
-          : _AbilityDetail(ability: data.abilities[ref.key]!, data: data, onOpen: onOpen),
+          : _AbilityDetail(ability: data.abilities[ref.key]!, data: data, onOpen: onOpen, onSearch: onSearch),
     };
     return SingleChildScrollView(
       key: PageStorageKey('${ref.kind.name}:${ref.key}'),
@@ -60,11 +65,12 @@ class _Missing extends StatelessWidget {
 // ------------------------------------------------------------------ Heroes
 
 class _HeroDetail extends StatelessWidget {
-  const _HeroDetail({required this.hero, required this.data, required this.onOpen});
+  const _HeroDetail({required this.hero, required this.data, required this.onOpen, this.onSearch});
 
   final HeroData hero;
   final GameData data;
   final OpenRef onOpen;
+  final SearchFor? onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +132,12 @@ class _HeroDetail extends StatelessWidget {
       StatGrid([for (final s in hero.stats) (s.label, s.value)]),
       const SectionTitle('Abilities'),
       for (final a in abilities)
-        _AbilityCard(ability: a, data: data, onTapTitle: () => onOpen(EntryRef(EntryKind.ability, a.key))),
+        _AbilityCard(
+          ability: a,
+          data: data,
+          onTapTitle: () => onOpen(EntryRef(EntryKind.ability, a.key)),
+          onSearch: onSearch,
+        ),
       // Upgrades show inside the card of the ability they change. These are
       // the few whose ability has no card (new abilities missing from the
       // data, like Broodmother's Spinner's Snare).
@@ -210,11 +221,12 @@ class _AghsNote extends StatelessWidget {
 }
 
 class _AbilityCard extends StatelessWidget {
-  const _AbilityCard({required this.ability, required this.data, this.onTapTitle});
+  const _AbilityCard({required this.ability, required this.data, this.onTapTitle, this.onSearch});
 
   final AbilityData ability;
   final GameData data;
   final VoidCallback? onTapTitle;
+  final SearchFor? onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -224,7 +236,7 @@ class _AbilityCard extends StatelessWidget {
       if (a.behavior.isNotEmpty) ('Ability', a.behavior.join(', ')),
       if (a.targetTeam != null) ('Affects', a.targetTeam!),
       if (a.damageType != null) ('Damage type', a.damageType!),
-      if (a.piercesSpellImmunity != null) ('Pierces spell immunity', a.piercesSpellImmunity!),
+      if (a.piercesSpellImmunity != null) ('Pierces debuff immunity', a.piercesSpellImmunity!),
       if (a.dispellable != null) ('Dispellable', a.dispellable!),
     ];
 
@@ -266,6 +278,7 @@ class _AbilityCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(a.description!, style: t.bodyMedium),
         ],
+        MechanicTags(abilityMechanics(a), onSearch: onSearch),
         for (final u in a.aghs)
           Container(
             margin: const EdgeInsets.only(top: 10),
@@ -287,11 +300,12 @@ class _AbilityCard extends StatelessWidget {
 }
 
 class _AbilityDetail extends StatelessWidget {
-  const _AbilityDetail({required this.ability, required this.data, required this.onOpen});
+  const _AbilityDetail({required this.ability, required this.data, required this.onOpen, this.onSearch});
 
   final AbilityData ability;
   final GameData data;
   final OpenRef onOpen;
+  final SearchFor? onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -310,7 +324,7 @@ class _AbilityDetail extends StatelessWidget {
             },
           ),
         ),
-      _AbilityCard(ability: ability, data: data),
+      _AbilityCard(ability: ability, data: data, onSearch: onSearch),
       if (ability.lore != null) ...[
         const SectionTitle('Lore'),
         Text(ability.lore!, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
@@ -322,11 +336,12 @@ class _AbilityDetail extends StatelessWidget {
 // ------------------------------------------------------------------- Items
 
 class _ItemDetail extends StatelessWidget {
-  const _ItemDetail({required this.item, required this.data, required this.onOpen});
+  const _ItemDetail({required this.item, required this.data, required this.onOpen, this.onSearch});
 
   final ItemData item;
   final GameData data;
   final OpenRef onOpen;
+  final SearchFor? onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -361,6 +376,7 @@ class _ItemDetail extends StatelessWidget {
           ]),
         ),
       ]),
+      MechanicTags(itemMechanics(item), onSearch: onSearch),
       if (item.bonuses.isNotEmpty) ...[
         const SectionTitle('Bonuses'),
         for (final b in item.bonuses)
@@ -406,5 +422,38 @@ class _ItemDetail extends StatelessWidget {
         Text(item.lore!, style: t.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
       ],
     ]);
+  }
+}
+
+/// What an ability or item does, as tags ("Stun", "Pierces debuff
+/// immunity"). Clicking one searches for everything else that does it.
+/// Damage type and behaviour are left out: the stats already show them.
+class MechanicTags extends StatelessWidget {
+  const MechanicTags(this.ids, {super.key, this.onSearch});
+
+  final Set<String> ids;
+  final SearchFor? onSearch;
+
+  static const _hidden = {'pure', 'magical', 'physical', 'passive', 'autocast', 'channeled'};
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = [for (final m in mechanics) if (ids.contains(m.id) && !_hidden.contains(m.id)) m];
+    if (shown.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final m in shown)
+          Tooltip(
+            message: 'Find everything with ${m.label.toLowerCase()}',
+            waitDuration: const Duration(milliseconds: 500),
+            child: Pill(
+              m.label,
+              color: TomeColors.mana,
+              onTap: onSearch == null ? null : () => onSearch!(m.words.first),
+            ),
+          ),
+      ]),
+    );
   }
 }

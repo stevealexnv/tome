@@ -3,6 +3,7 @@
 
 import 'dart:math' as math;
 
+import '../data/mechanics.dart';
 import '../data/models.dart';
 
 /// Common community names that the data itself doesn't contain.
@@ -68,6 +69,7 @@ class SearchEntry {
     required List<String> aliases,
     List<String> keywords = const [],
     this.kindBonus = 0,
+    this.mechanics = const {},
   }) : _terms = [
           _Term(name, 0),
           for (final a in aliases) _Term(a, -20),
@@ -79,6 +81,9 @@ class SearchEntry {
   final String subtitle;
   final String? icon;
   final int kindBonus;
+
+  /// Mechanic ids (see mechanics.dart). A hero's are its abilities'.
+  final Set<String> mechanics;
   final List<_Term> _terms;
 }
 
@@ -119,6 +124,12 @@ class SearchIndex {
   factory SearchIndex.fromGameData(GameData data) {
     final entries = <SearchEntry>[];
 
+    final abilityMechanicsByKey = {for (final a in data.abilities.values) a.key: abilityMechanics(a)};
+    final heroMechanics = <String, Set<String>>{};
+    for (final a in data.abilities.values) {
+      if (a.heroKey != null) heroMechanics.putIfAbsent(a.heroKey!, () => {}).addAll(abilityMechanicsByKey[a.key]!);
+    }
+
     for (final h in data.heroes.values) {
       entries.add(SearchEntry(
         ref: EntryRef(EntryKind.hero, h.key),
@@ -128,6 +139,7 @@ class SearchIndex {
         aliases: [...h.aliases, h.key.replaceAll('_', ' ')],
         keywords: h.roles,
         kindBonus: 30,
+        mechanics: heroMechanics[h.key] ?? const {},
       ));
     }
 
@@ -139,19 +151,12 @@ class SearchIndex {
         icon: i.img,
         aliases: [...?itemAliases[i.key], i.key.replaceAll('_', ' ')],
         kindBonus: 20,
+        mechanics: itemMechanics(i),
       ));
     }
 
     for (final a in data.abilities.values) {
       final hero = data.heroes[a.heroKey];
-      final keywords = <String>[
-        if (a.piercesSpellImmunity?.startsWith('Yes') ?? false) ...[
-          'pierces bkb',
-          'pierces spell immunity',
-        ],
-        if (a.dispellable == 'No') 'undispellable',
-        if (a.isInnate) 'innate',
-      ];
       entries.add(SearchEntry(
         ref: EntryRef(EntryKind.ability, a.key),
         name: a.name,
@@ -163,7 +168,8 @@ class SearchIndex {
           if (hero != null)
             for (final al in hero.aliases) '$al ${a.name}',
         ],
-        keywords: keywords,
+        keywords: [if (a.isInnate) 'innate'],
+        mechanics: abilityMechanicsByKey[a.key]!,
       ));
     }
 
@@ -173,16 +179,15 @@ class SearchIndex {
   List<SearchResult> search(String query, {int limit = 50}) {
     final q = normalize(query);
     if (q.isEmpty) return const [];
-    final qCompact = q.replaceAll(' ', '');
-    final qWords = q.split(' ');
+    final parsed = parseMechanics(q);
+    if (parsed.mechanics.isNotEmpty) {
+      final byMechanic = _searchMechanics(q, parsed.mechanics, parsed.rest);
+      if (byMechanic.isNotEmpty) return byMechanic;
+    }
 
     final results = <SearchResult>[];
     for (final e in entries) {
-      var best = 0;
-      for (final t in e._terms) {
-        final s = _score(q, qCompact, qWords, t);
-        if (s > 0 && s - t.penalty.abs() > best) best = s - t.penalty.abs();
-      }
+      final best = _bestScore(e, q);
       if (best > 0) results.add(SearchResult(e, best + e.kindBonus));
     }
 
@@ -193,6 +198,80 @@ class SearchIndex {
       return l != 0 ? l : a.entry.name.compareTo(b.entry.name);
     });
     return results.length > limit ? results.sublist(0, limit) : results;
+  }
+
+  /// [e]'s best score for [q] over its name, aliases and keywords; 0 if none.
+  static int _bestScore(SearchEntry e, String q) {
+    final qCompact = q.replaceAll(' ', '');
+    final qWords = q.split(' ');
+    var best = 0;
+    for (final t in e._terms) {
+      final s = _score(q, qCompact, qWords, t);
+      if (s > 0 && s - t.penalty.abs() > best) best = s - t.penalty.abs();
+    }
+    return best;
+  }
+
+  /// Words that narrow a mechanic search to one kind ("silence item").
+  static const _kindWords = {
+    'item': EntryKind.item,
+    'items': EntryKind.item,
+    'ability': EntryKind.ability,
+    'abilities': EntryKind.ability,
+    'spell': EntryKind.ability,
+    'spells': EntryKind.ability,
+    'skill': EntryKind.ability,
+    'skills': EntryKind.ability,
+    'hero': EntryKind.hero,
+    'heroes': EntryKind.hero,
+  };
+
+  /// A query naming mechanics ("stun", "silence pierces bkb", "lion stun",
+  /// "dispel item"): every ability and item with all of them, narrowed by
+  /// the other words (a hero, a name, or a kind). Heroes only when asked
+  /// for ("stun heroes"). Anything whose name the whole query matches
+  /// well ("Silence", "Blink Dagger") comes first, and an exact name
+  /// is found even without the mechanic ("Crippling Fear", which the
+  /// game describes without the word).
+  List<SearchResult> _searchMechanics(String q, Set<String> wanted, String rest) {
+    EntryKind? kind;
+    final words = <String>[];
+    for (final w in rest.split(' ')) {
+      if (w.isEmpty) continue;
+      final k = _kindWords[w];
+      if (k != null) {
+        kind = k;
+      } else {
+        words.add(w);
+      }
+    }
+    final filter = words.join(' ');
+
+    final results = <SearchResult>[];
+    for (final e in entries) {
+      final byName = _bestScore(e, q);
+      final hasAll = wanted.every(e.mechanics.contains) &&
+          (kind != null ? e.ref.kind == kind : e.ref.kind != EntryKind.hero);
+      if (hasAll && (filter.isEmpty || _bestScore(e, filter) >= 400)) {
+        results.add(SearchResult(e, byName >= 700 ? byName + e.kindBonus : 500));
+      } else if (byName >= 950) {
+        // A name with a mechanic in it ("Crippling Fear") whose text
+        // isn't tagged with it.
+        results.add(SearchResult(e, byName + e.kindBonus));
+      }
+    }
+    // Name matches first; the rest grouped: abilities by hero, then items.
+    int group(SearchEntry e) => e.ref.kind == EntryKind.item ? 1 : 0;
+    results.sort((a, b) {
+      final c = b.score.compareTo(a.score);
+      if (c != 0) return c;
+      final g = group(a.entry).compareTo(group(b.entry));
+      if (g != 0) return g;
+      // Abilities by hero ("Ability · Lion"); items by name.
+      final s = group(a.entry) == 0 ? a.entry.subtitle.compareTo(b.entry.subtitle) : 0;
+      return s != 0 ? s : a.entry.name.compareTo(b.entry.name);
+    });
+    return results;
   }
 
   static int _score(String q, String qc, List<String> qWords, _Term t) {
