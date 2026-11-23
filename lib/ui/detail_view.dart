@@ -131,33 +131,42 @@ class _HeroDetail extends StatelessWidget {
           ]),
         ),
       ]),
-      const SectionTitle('Attributes'),
-      Row(children: [
-        for (final (attr, label) in const [('str', 'STR'), ('agi', 'AGI'), ('int', 'INT')])
-          Expanded(
-            child: Container(
-              margin: const EdgeInsets.only(right: 8),
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-              decoration: BoxDecoration(
-                color: TomeColors.attribute(attr).withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: hero.primaryAttr == attr
-                      ? TomeColors.attribute(attr)
-                      : Colors.transparent,
+      // Attributes and stats at the level picked on the slider.
+      ValueListenableBuilder<int>(
+        valueListenable: heroLevel,
+        builder: (context, level, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const SizedBox(height: 14),
+          _LevelSlider(level),
+          const SectionTitle('Attributes'),
+          Row(children: [
+            for (final (attr, label) in const [('str', 'STR'), ('agi', 'AGI'), ('int', 'INT')])
+              Expanded(
+                child: Container(
+                  margin: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: TomeColors.attribute(attr).withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: hero.primaryAttr == attr
+                          ? TomeColors.attribute(attr)
+                          : Colors.transparent,
+                    ),
+                  ),
+                  child: Row(children: [
+                    Text(label, style: TextStyle(color: TomeColors.attribute(attr), fontWeight: FontWeight.w700, fontSize: 12)),
+                    const Spacer(),
+                    // The game shows whole points (it rounds gains down).
+                    Text('${hero.attributeAt(attr, level).floor()}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text('  +${fmt(hero.attributes[attr]!.$2)}', style: t.bodySmall),
+                  ]),
                 ),
               ),
-              child: Row(children: [
-                Text(label, style: TextStyle(color: TomeColors.attribute(attr), fontWeight: FontWeight.w700, fontSize: 12)),
-                const Spacer(),
-                Text(fmt(hero.attributes[attr]!.$1), style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text('  +${fmt(hero.attributes[attr]!.$2)}', style: t.bodySmall),
-              ]),
-            ),
-          ),
-      ]),
-      const SectionTitle('Stats'),
-      StatGrid([for (final s in hero.stats) (s.label, s.value)]),
+          ]),
+          const SectionTitle('Stats'),
+          StatGrid([for (final s in hero.statsAt(level)) (s.label, s.value)]),
+        ]),
+      ),
       const SectionTitle('Abilities'),
       for (final a in abilities)
         _AbilityCard(
@@ -179,6 +188,49 @@ class _HeroDetail extends StatelessWidget {
         _TalentTree(talents: hero.talents),
       ],
     ]);
+  }
+}
+
+/// The level hero pages show stats for. Shared by all heroes, so moving
+/// from one hero to another compares them at the same level.
+final heroLevel = ValueNotifier<int>(1);
+
+class _LevelSlider extends StatelessWidget {
+  const _LevelSlider(this.level);
+
+  final int level;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Tooltip(
+      message: 'From levelling alone: talents, items and abilities are not counted',
+      waitDuration: const Duration(milliseconds: 700),
+      child: Row(children: [
+        Text('LEVEL', style: t.labelSmall),
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+            ),
+            child: Slider(
+              value: level.toDouble(),
+              min: 1,
+              max: HeroData.maxLevel.toDouble(),
+              divisions: HeroData.maxLevel - 1,
+              label: '$level',
+              onChanged: (v) => heroLevel.value = v.round(),
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 28,
+          child: Text('$level', textAlign: TextAlign.right, style: t.titleMedium),
+        ),
+      ]),
+    );
   }
 }
 

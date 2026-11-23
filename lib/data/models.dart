@@ -203,8 +203,8 @@ class HeroData {
     required this.aliases,
     required this.img,
     required this.icon,
-    required this.stats,
     required this.attributes,
+    this.base = const {},
     this.abilityKeys = const [],
     this.talents = const [],
   });
@@ -218,10 +218,18 @@ class HeroData {
   final List<String> aliases;
   final String? img;
   final String? icon;
-  final List<LabelValue> stats;
 
   /// (base, gain) for strength, agility, intelligence.
   final Map<String, (num, num)> attributes;
+
+  /// The hero's numbers from dotaconstants (base_health, attack_range...).
+  final Map<String, num> base;
+
+  /// Level 1 health, mana, their regen and armor from Valve's datafeed
+  /// (hero_feed.dart), which [statsAt] builds on; empty without it.
+  Map<String, num> levelOne = const {};
+
+  static const maxLevel = 30;
 
   List<String> abilityKeys;
   List<Talent> talents;
@@ -241,6 +249,67 @@ class HeroData {
   /// Scepter first, then Shard; only the ones the hero has.
   List<AghsUpgrade> aghs = const [];
 
+  /// Strength, agility or intelligence at [level], from levelling alone.
+  num attributeAt(String attr, int level) {
+    final (b, gain) = attributes[attr] ?? (0, 0);
+    return b + gain * (level - 1);
+  }
+
+  /// The stats at level 1.
+  List<LabelValue> get stats => statsAt(1);
+
+  /// The stats at [level] (1 to [maxLevel]), from attributes gained by
+  /// levelling: talents, items and abilities aren't counted. Each point of
+  /// Strength gives 20 health and 0.1 health regen, Agility 1/6 armor and
+  /// 1 attack speed, Intelligence 12 mana and 0.05 mana regen (checked
+  /// against Valve's level 1 numbers for every hero). Attack damage gets 1
+  /// per point of the primary attribute, or 0.45 per point of each for
+  /// Universal heroes (since 7.38).
+  List<LabelValue> statsAt(int level) {
+    num n(String k) => base[k] ?? 0;
+    final str = attributeAt('str', level), agi = attributeAt('agi', level), intel = attributeAt('int', level);
+    final up = level - 1;
+    final (_, strGain) = attributes['str'] ?? (0, 0);
+    final (_, agiGain) = attributes['agi'] ?? (0, 0);
+    final (_, intGain) = attributes['int'] ?? (0, 0);
+    // Level 1 from Valve when there, else from the same formulas.
+    final str1 = attributeAt('str', 1), agi1 = attributeAt('agi', 1), int1 = attributeAt('int', 1);
+    num one(String k, num computed) => levelOne[k] ?? computed;
+    final health = one('health', n('base_health') + 20 * str1) + 20 * strGain * up;
+    final healthRegen = one('health_regen', n('base_health_regen') + 0.1 * str1) + 0.1 * strGain * up;
+    final mana = one('mana', n('base_mana') + 12 * int1) + 12 * intGain * up;
+    final manaRegen = one('mana_regen', n('base_mana_regen') + 0.05 * int1) + 0.05 * intGain * up;
+    final armor = one('armor', n('base_armor') + agi1 / 6) + agiGain / 6 * up;
+    final damageBonus = switch (primaryAttr) {
+      'str' => str,
+      'agi' => agi,
+      'int' => intel,
+      _ => 0.45 * (str + agi + intel),
+    };
+    final attackSpeed = n('base_attack_time') + agi; // dotaconstants' name for base attack speed
+    final bat = n('attack_rate');
+    String fmt(num v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+    // Regen: up to 2 decimals, no trailing zeros (0.95, 3.1, 4).
+    String fmt1(num v) => v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+
+    return [
+      LabelValue('Health', '${health.round()} (+${fmt1(healthRegen)}/s)'),
+      LabelValue('Mana', '${mana.round()} (+${fmt1(manaRegen)}/s)'),
+      LabelValue('Attack', '${(n('base_attack_min') + damageBonus).floor()}–${(n('base_attack_max') + damageBonus).floor()}'),
+      LabelValue('Attack range', fmt(n('attack_range'))),
+      if (bat > 0)
+        LabelValue('Attack speed', '${attackSpeed.round()} (${(attackSpeed / 100 / bat).toStringAsFixed(2)} attacks/s)'),
+      LabelValue('Base attack time', fmt(bat)),
+      LabelValue('Attack point', fmt(n('attack_point'))),
+      if (n('projectile_speed') > 0) LabelValue('Projectile speed', fmt(n('projectile_speed'))),
+      LabelValue('Move speed', fmt(n('move_speed'))),
+      LabelValue('Armor', armor.toStringAsFixed(1)),
+      LabelValue('Magic resistance', '${fmt(n('base_mr'))}%'),
+      LabelValue('Vision', '${fmt(n('day_vision'))} day / ${fmt(n('night_vision'))} night'),
+      if (base['turn_rate'] != null) LabelValue('Turn rate', fmt(n('turn_rate'))),
+    ];
+  }
+
   String get primaryAttrName => switch (primaryAttr) {
         'str' => 'Strength',
         'agi' => 'Agility',
@@ -254,22 +323,6 @@ class HeroData {
     if (npc is! String || name is! String) return null;
 
     num n(String k) => (j[k] as num?) ?? 0;
-    String fmt(num v) =>
-        v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
-
-    final stats = <LabelValue>[
-      LabelValue('Attack', '${fmt(n('base_attack_min'))}–${fmt(n('base_attack_max'))} base'),
-      LabelValue('Attack range', fmt(n('attack_range'))),
-      LabelValue('Attack rate', fmt(n('attack_rate'))),
-      LabelValue('Attack point', fmt(n('attack_point'))),
-      if (n('projectile_speed') > 0)
-        LabelValue('Projectile speed', fmt(n('projectile_speed'))),
-      LabelValue('Move speed', fmt(n('move_speed'))),
-      LabelValue('Base armor', fmt(n('base_armor'))),
-      LabelValue('Magic resistance', '${fmt(n('base_mr'))}%'),
-      LabelValue('Vision', '${fmt(n('day_vision'))} day / ${fmt(n('night_vision'))} night'),
-      if (j['turn_rate'] != null) LabelValue('Turn rate', fmt(n('turn_rate'))),
-    ];
 
     return HeroData(
       key: npc.replaceFirst('npc_dota_hero_', ''),
@@ -281,7 +334,10 @@ class HeroData {
       aliases: asStringList(j['aliases']),
       img: cdnUrl(j['img'] as String?),
       icon: cdnUrl(j['icon'] as String?),
-      stats: stats,
+      base: {
+        for (final MapEntry(:key, :value) in j.entries)
+          if (value is num) key: value,
+      },
       attributes: {
         'str': (n('base_str'), n('str_gain')),
         'agi': (n('base_agi'), n('agi_gain')),
@@ -538,10 +594,6 @@ void _applyHeroStats(Map<String, HeroData> heroes, Object? json) {
   final roleNames = asStringList(json['roles']);
   final byId = json['heroes'];
   if (byId is! Map) return;
-  String fmt(Object? v) {
-    if (v is! num) return '?';
-    return v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
-  }
 
   for (final hero in heroes.values) {
     final h = byId['${hero.id}'];
@@ -557,15 +609,10 @@ void _applyHeroStats(Map<String, HeroData> heroes, Object? json) {
     hero.roleLevels = Map.fromEntries(levels.entries.toList()..sort((a, b) => b.value.compareTo(a.value)));
     if (h['complexity'] case final num c) hero.complexity = c.toInt();
     if (h['order'] case final num o) hero.releaseOrder = o.toInt();
-    if (h['health'] is num) {
-      hero.stats.insertAll(0, [
-        LabelValue('Health', '${fmt(h['health'])} (+${fmt(h['health_regen'])}/s)'),
-        LabelValue('Mana', '${fmt(h['mana'])} (+${fmt(h['mana_regen'])}/s)'),
-      ]);
-      // The datafeed's armor includes Agility; dotaconstants' doesn't.
-      final i = hero.stats.indexWhere((s) => s.label == 'Base armor');
-      if (i >= 0 && h['armor'] is num) hero.stats[i] = LabelValue('Armor', fmt(h['armor']));
-    }
+    hero.levelOne = {
+      for (final k in const ['health', 'health_regen', 'mana', 'mana_regen', 'armor'])
+        if (h[k] case final num v) k: v,
+    };
   }
 }
 

@@ -120,6 +120,55 @@ void main() {
     final a = data.heroes['abaddon']!;
     expect(a.roleLevels, isEmpty);
     expect(a.roles, isNotEmpty);
-    expect(a.stats.first.label, isNot('Health'));
+    // Health still shows, worked out from dotaconstants' base + Strength.
+    expect(a.stats.first.value, startsWith('620 '));
+  });
+
+  group('stats by level', () {
+    late GameData data;
+    setUpAll(() {
+      Object? read(String f) => jsonDecode(File('assets/data/$f.json').readAsStringSync());
+      data = GameData.fromRaw(
+        heroesJson: read('heroes') as Map<String, dynamic>,
+        itemsJson: const {},
+        abilitiesJson: const {},
+        heroAbilitiesJson: const {},
+        heroStatsJson: read('hero_stats'),
+      );
+    });
+    String stat(HeroData h, int level, String label) =>
+        h.statsAt(level).firstWhere((s) => s.label == label).value;
+
+    test('the formulas match Valve\'s level 1 numbers for every hero', () {
+      for (final h in data.heroes.values) {
+        final valve = h.levelOne;
+        final saved = h.levelOne;
+        h.levelOne = const {}; // computed from dotaconstants instead
+        final computed = h.statsAt(1);
+        h.levelOne = saved;
+        expect(computed.first.value, startsWith('${valve['health']} '), reason: h.name);
+        expect(computed[1].value, startsWith('${valve['mana']} '), reason: h.name);
+        final armor = computed.firstWhere((s) => s.label == 'Armor').value;
+        expect(double.parse(armor), closeTo(valve['armor']!, 0.06), reason: h.name);
+      }
+    });
+
+    test('Axe at level 1 and 30', () {
+      final axe = data.heroes['axe']!; // STR 25 +2.7, AGI 18 +1.5, INT 18 +1.6
+      expect(axe.attributeAt('str', 30), closeTo(25 + 2.7 * 29, 1e-9));
+      expect(stat(axe, 1, 'Health'), '700 (+4.5/s)');
+      // 700 + 20 x 2.7 x 29 = 2266; regen 4.5 + 0.1 x 2.7 x 29 = 12.33
+      expect(stat(axe, 30, 'Health'), '2266 (+12.33/s)');
+      expect(stat(axe, 30, 'Armor'), '10.3'); // 3.0 + 1.5 x 29 / 6
+      // Strength hero: +1 damage per Strength point.
+      final base = axe.base['base_attack_min']!;
+      expect(stat(axe, 30, 'Attack'), startsWith('${(base + 25 + 2.7 * 29).floor()}–'));
+    });
+
+    test('Universal heroes get 0.45 damage per point of every attribute', () {
+      final a = data.heroes['abaddon']!;
+      final sum = a.attributeAt('str', 1) + a.attributeAt('agi', 1) + a.attributeAt('int', 1);
+      expect(stat(a, 1, 'Attack'), startsWith('${(a.base['base_attack_min']! + 0.45 * sum).floor()}–'));
+    });
   });
 }
