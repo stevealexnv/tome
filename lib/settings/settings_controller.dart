@@ -3,6 +3,8 @@ import 'package:hotkey_manager/hotkey_manager.dart';
 
 import '../data/repository.dart';
 import '../desktop/desktop_shell.dart';
+import '../voice/voice_import.dart' show findDotaArchive;
+import '../voice/voice_player.dart';
 import 'settings_store.dart';
 
 /// Connects the settings page to the saved settings, the desktop shell and
@@ -14,9 +16,23 @@ class SettingsController extends ChangeNotifier {
     required this.initial,
     this.shell,
     this.onDataUpdated,
+    required this.voice,
+    required this.heroKeys,
+    this.findDota = findDotaArchive,
   }) : _settings = initial {
     shell?.onStartupChanged = notifyListeners;
+    voice
+      ..enabled = initial.voiceEnabled
+      ..volume = initial.voiceVolume;
   }
+
+  final VoicePlayer voice;
+
+  /// The heroes in the loaded game data (which voice folders to import).
+  final Set<String> Function() heroKeys;
+
+  /// Finds the installed Dota 2's archive (replaced in tests).
+  final Future<String?> Function() findDota;
 
   final SettingsStore store;
   final DataRepository repository;
@@ -112,6 +128,72 @@ class SettingsController extends ChangeNotifier {
   void setStartsWithWindows(bool value) {
     shell?.setStartsWithWindows(value);
     notifyListeners();
+  }
+
+  // Voice lines -------------------------------------------------------------
+
+  VoiceStatus get voiceStatus => voice.status;
+  bool get voiceEnabled => _settings.voiceEnabled;
+  double get voiceVolume => _settings.voiceVolume;
+
+  /// (done, total) while an import runs, else null.
+  (int, int)? get voiceImportProgress => _voiceProgress;
+  (int, int)? _voiceProgress;
+
+  Future<void> setVoiceEnabled(bool value) async {
+    _settings = _settings.copyWith(voiceEnabled: value);
+    voice.enabled = value;
+    notifyListeners();
+    await _save();
+  }
+
+  /// Applies right away; pass [save] when the slider is released.
+  Future<void> setVoiceVolume(double value, {bool save = true}) async {
+    _settings = _settings.copyWith(voiceVolume: value.clamp(0.0, 1.0));
+    voice.volume = _settings.voiceVolume;
+    notifyListeners();
+    if (save) await _save();
+  }
+
+  /// Whether to ask "Import voice lines?" now: on desktop, not asked before,
+  /// nothing imported yet, and Dota 2 found (its archive exists; no game
+  /// file is opened).
+  Future<bool> shouldOfferVoiceImport() async {
+    if (!isDesktop || _settings.voicePromptShown) return false;
+    await voice.ensureLoaded();
+    if (voice.status.imported) return false;
+    return await findDota() != null;
+  }
+
+  /// Records that the prompt was shown, so it isn't shown again.
+  Future<void> markVoicePromptShown() async {
+    _settings = _settings.copyWith(voicePromptShown: true);
+    await _save();
+  }
+
+  /// Imports voice lines from the installed Dota 2 (user-started only).
+  /// Returns null on success, or a message for the user.
+  Future<String?> importVoiceLines() async {
+    if (_voiceProgress != null) return null;
+    final heroes = heroKeys();
+    if (heroes.isEmpty) return 'The game data is still loading. Try again in a moment.';
+    _voiceProgress = (0, 0);
+    notifyListeners();
+    try {
+      await voice.importFromDota(
+        heroKeys: heroes,
+        onProgress: (done, total) {
+          _voiceProgress = (done, total);
+          notifyListeners();
+        },
+      );
+      return null;
+    } on VoiceImportException catch (e) {
+      return e.message;
+    } finally {
+      _voiceProgress = null;
+      notifyListeners();
+    }
   }
 
   // Game data ---------------------------------------------------------------

@@ -62,6 +62,12 @@ ThemeData buildTomeTheme({bool translucent = false, double backgroundOpacity = 0
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
     ),
+    // Dark snackbars to match the app (the default is a light one).
+    snackBarTheme: const SnackBarThemeData(
+      backgroundColor: TomeColors.surfaceHigh,
+      contentTextStyle: TextStyle(color: TomeColors.text, fontSize: 13.5),
+      behavior: SnackBarBehavior.floating,
+    ),
     dividerColor: TomeColors.border,
     textTheme: const TextTheme(
       headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: TomeColors.text),

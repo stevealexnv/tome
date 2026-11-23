@@ -293,6 +293,7 @@ class TomeHomeState extends State<TomeHome> {
                   entry: _results[i],
                   selected: _isWide && i == _selected && _stack.isEmpty,
                   onTap: () {
+                    playVoiceFor(_results[i].ref);
                     if (_isWide) {
                       setState(() {
                         _selected = i;

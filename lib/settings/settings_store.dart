@@ -13,9 +13,13 @@ class AppSettings {
     this.hideOnBlur = true,
     this.backdrop = defaultBackdrop,
     this.opacities = const {},
+    this.voiceEnabled = true,
+    this.voiceVolume = defaultVoiceVolume,
+    this.voicePromptShown = false,
   });
 
   static const defaultBackdrop = 'mica';
+  static const defaultVoiceVolume = 0.7;
 
   /// Opacity until the user moves the slider, per background. Mica and
   /// Acrylic: the page tint over the effect. Clear: the whole window.
@@ -40,12 +44,31 @@ class AppSettings {
   /// The opacity for the chosen background.
   double get backgroundOpacity => opacityFor(backdrop);
 
-  AppSettings copyWith({HotKey? hotKey, bool? hideOnBlur, String? backdrop, Map<String, double>? opacities}) =>
+  /// Play hero voice lines on clicks (once they're imported), and how loud.
+  final bool voiceEnabled;
+  final double voiceVolume;
+
+  /// True once Tome has asked "Import voice lines?" (whatever the answer),
+  /// so it asks only once. The Settings button stays available.
+  final bool voicePromptShown;
+
+  AppSettings copyWith({
+    HotKey? hotKey,
+    bool? hideOnBlur,
+    String? backdrop,
+    Map<String, double>? opacities,
+    bool? voiceEnabled,
+    double? voiceVolume,
+    bool? voicePromptShown,
+  }) =>
       AppSettings(
         hotKey: hotKey ?? this.hotKey,
         hideOnBlur: hideOnBlur ?? this.hideOnBlur,
         backdrop: backdrop ?? this.backdrop,
         opacities: opacities ?? this.opacities,
+        voiceEnabled: voiceEnabled ?? this.voiceEnabled,
+        voiceVolume: voiceVolume ?? this.voiceVolume,
+        voicePromptShown: voicePromptShown ?? this.voicePromptShown,
       );
 
   /// Sets the opacity of the chosen background.
@@ -57,6 +80,9 @@ class AppSettings {
         'hideOnBlur': hideOnBlur,
         'backdrop': backdrop,
         if (opacities.isNotEmpty) 'opacity': opacities,
+        'voiceEnabled': voiceEnabled,
+        'voiceVolume': voiceVolume,
+        if (voicePromptShown) 'voicePromptShown': true,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -86,6 +112,11 @@ class AppSettings {
       hideOnBlur: json['hideOnBlur'] is bool ? json['hideOnBlur'] as bool : true,
       backdrop: backdrop,
       opacities: opacities,
+      voiceEnabled: json['voiceEnabled'] is bool ? json['voiceEnabled'] as bool : true,
+      voiceVolume: json['voiceVolume'] is num
+          ? (json['voiceVolume'] as num).toDouble().clamp(0.0, 1.0)
+          : defaultVoiceVolume,
+      voicePromptShown: json['voicePromptShown'] == true,
     );
   }
 }

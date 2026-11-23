@@ -10,7 +10,9 @@ import 'settings/settings_store.dart';
 import 'ui/home_view.dart';
 import 'ui/settings_page.dart';
 import 'ui/theme.dart';
+import 'ui/voice_prompt.dart';
 import 'ui/widgets.dart' show StoredImage;
+import 'voice/voice_player.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -58,7 +60,11 @@ class _TomeAppState extends State<TomeApp> {
       initial: widget.settings,
       shell: widget.shell,
       onDataUpdated: () => _load(afterUpdate: true),
+      voice: VoicePlayer.instance,
+      heroKeys: () => _data?.heroes.keys.toSet() ?? const {},
     );
+    // Imported voice lines, if any: Tome's own copy, read once here.
+    VoicePlayer.instance.ensureLoaded();
     // Rebuild the footer when the shortcut changes.
     _settings.addListener(_onSettingsChanged);
     widget.shell
@@ -107,6 +113,7 @@ class _TomeAppState extends State<TomeApp> {
         _index = index;
         _error = null;
       });
+      VoicePlayer.instance.attach(data);
       // Keep every image on disk, so the next start (and offline use) never
       // waits on the CDN. After a data update (new patch, letter patch or
       // data fix) saved images are also checked for redrawn art.
@@ -118,10 +125,44 @@ class _TomeAppState extends State<TomeApp> {
         ));
       } else {
         _checkForUpdates();
+        _offerVoiceImport();
       }
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  bool _voiceOfferChecked = false;
+
+  /// Asks once whether to import voice lines, when Dota 2 is found and none
+  /// are imported. Nothing is read from the game unless the user says yes.
+  Future<void> _offerVoiceImport() async {
+    if (_voiceOfferChecked) return;
+    _voiceOfferChecked = true;
+    if (!await _settings.shouldOfferVoiceImport()) return;
+    // Wait a moment so the prompt doesn't cover the app's first frame.
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (!mounted) return;
+    await _settings.markVoicePromptShown(); // asked once, whatever the answer
+    final context = _navigator.currentContext;
+    if (!mounted || context == null || !context.mounted) return;
+    final yes = await showDialog<bool>(context: context, builder: (_) => const VoiceImportPrompt());
+    _homeKey.currentState?.resume();
+    if (yes != true) return;
+
+    final messenger = _messenger.currentState;
+    messenger?.showSnackBar(const SnackBar(
+      content: Text('Importing voice lines from Dota 2…'),
+      duration: Duration(minutes: 1),
+    ));
+    final error = await _settings.importVoiceLines();
+    final status = _settings.voiceStatus;
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(error ?? 'Voice lines ready: ${status.lines} lines for ${status.heroes} heroes. '
+            'Click a hero or ability to hear it.'),
+      ));
   }
 
   Future<void> _checkForUpdates() async {

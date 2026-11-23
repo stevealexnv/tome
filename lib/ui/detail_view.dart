@@ -1,10 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../voice/voice_player.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 typedef OpenRef = void Function(EntryRef ref);
+
+/// Plays a voice line for a clicked hero or ability (nothing for items, or
+/// when voice lines are off or not imported). Only on clicks: browsing the
+/// list with the arrow keys stays quiet.
+void playVoiceFor(EntryRef ref) {
+  switch (ref.kind) {
+    case EntryKind.hero:
+      VoicePlayer.instance.playHero(ref.key);
+    case EntryKind.ability:
+      VoicePlayer.instance.playAbility(ref.key);
+    case EntryKind.item:
+      break;
+  }
+}
 
 /// Shows the hero, item or ability that [ref] points to.
 class DetailView extends StatelessWidget {
@@ -61,7 +76,14 @@ class _HeroDetail extends StatelessWidget {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        GameImage(hero.img, width: 160, height: 90, radius: 8),
+        // Click the portrait to hear the hero.
+        MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => playVoiceFor(EntryRef(EntryKind.hero, hero.key)),
+            child: GameImage(hero.img, width: 160, height: 90, radius: 8),
+          ),
+        ),
         const SizedBox(width: 18),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -209,12 +231,24 @@ class _AbilityCard extends StatelessWidget {
     return InfoCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          GameImage(a.img, width: 44, height: 44),
+          // Click the icon to hear the hero use the ability.
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: () => playVoiceFor(EntryRef(EntryKind.ability, a.key)),
+              child: GameImage(a.img, width: 44, height: 44),
+            ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               InkWell(
-                onTap: onTapTitle,
+                onTap: onTapTitle == null
+                    ? null
+                    : () {
+                        playVoiceFor(EntryRef(EntryKind.ability, a.key));
+                        onTapTitle!();
+                      },
                 child: Text(a.name, style: t.titleMedium),
               ),
               const SizedBox(height: 4),
@@ -270,7 +304,10 @@ class _AbilityDetail extends StatelessWidget {
             hero.name,
             color: TomeColors.attribute(hero.primaryAttr),
             leading: GameImage(hero.icon, width: 18, height: 18, radius: 9),
-            onTap: () => onOpen(EntryRef(EntryKind.hero, hero.key)),
+            onTap: () {
+              playVoiceFor(EntryRef(EntryKind.hero, hero.key));
+              onOpen(EntryRef(EntryKind.hero, hero.key));
+            },
           ),
         ),
       _AbilityCard(ability: ability, data: data),

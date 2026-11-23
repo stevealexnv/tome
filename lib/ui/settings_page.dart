@@ -48,6 +48,10 @@ class SettingsPage extends StatelessWidget {
                       onChanged: controller.setStartsWithWindows,
                     ),
                 ],
+                if (controller.isDesktop) ...[
+                  const _Heading('Voice lines'),
+                  _VoiceSection(controller: controller),
+                ],
                 const _Heading('Game data'),
                 _DataSection(controller: controller),
                 const _Heading('About'),
@@ -210,6 +214,103 @@ class _OpacityRow extends StatelessWidget {
         ),
       ]),
     );
+  }
+}
+
+// ------------------------------------------------------------- Voice lines
+
+/// Import from the installed Dota 2 (only when the user presses the button),
+/// then on/off and volume.
+class _VoiceSection extends StatefulWidget {
+  const _VoiceSection({required this.controller});
+  final SettingsController controller;
+
+  @override
+  State<_VoiceSection> createState() => _VoiceSectionState();
+}
+
+class _VoiceSectionState extends State<_VoiceSection> {
+  String? _result;
+
+  Future<void> _import() async {
+    setState(() => _result = null);
+    final error = await widget.controller.importVoiceLines();
+    if (!mounted) return;
+    final s = widget.controller.voiceStatus;
+    setState(() => _result = error ?? 'Imported ${s.lines} lines for ${s.heroes} heroes.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final c = widget.controller;
+    final status = c.voiceStatus;
+    final progress = c.voiceImportProgress;
+    final busy = progress != null;
+    return Column(children: [
+      _Card(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Hero voice lines', style: t.titleMedium),
+                const SizedBox(height: 4),
+                Text(
+                  status.imported
+                      ? '${status.lines} lines for ${status.heroes} heroes, imported ${_formatDate(status.importedAt)}.'
+                      : 'Not imported yet.',
+                  style: t.bodySmall,
+                ),
+              ]),
+            ),
+            const SizedBox(width: 16),
+            if (busy)
+              const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            else
+              OutlinedButton(
+                onPressed: _import,
+                child: Text(status.imported ? 'Re-import' : 'Import from Dota 2'),
+              ),
+          ]),
+          const SizedBox(height: 10),
+          Text(
+            'Copies each hero\'s selection and ability lines from your Dota 2 install into Tome, '
+            'including arcana and persona voices, mixed in (about 180 MB). Tome reads the game '
+            'folder only while importing, never otherwise. Re-import after a patch for new heroes.',
+            style: t.bodySmall,
+          ),
+          if (busy && progress.$2 > 0) ...[
+            const SizedBox(height: 10),
+            LinearProgressIndicator(value: progress.$1 / progress.$2),
+          ],
+          if (_result != null) ...[
+            const SizedBox(height: 10),
+            Text(_result!, style: const TextStyle(fontSize: 12.5, color: TomeColors.textMuted)),
+          ],
+        ]),
+      ),
+      _SwitchRow(
+        title: 'Play voice lines',
+        subtitle: 'A random line when you click a hero, or a line for the ability when you click one.',
+        value: c.voiceEnabled,
+        onChanged: c.setVoiceEnabled,
+      ),
+      _Card(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text('Volume', style: t.titleMedium)),
+            Text('${(c.voiceVolume * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w600)),
+          ]),
+          Slider(
+            value: c.voiceVolume,
+            divisions: 20,
+            label: '${(c.voiceVolume * 100).round()}%',
+            onChanged: c.voiceEnabled ? (v) => c.setVoiceVolume(v, save: false) : null,
+            onChangeEnd: c.voiceEnabled ? (v) => c.setVoiceVolume(v) : null,
+          ),
+        ]),
+      ),
+    ]);
   }
 }
 
