@@ -6,6 +6,7 @@
 // package is still async.
 
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
@@ -136,6 +137,24 @@ class DesktopShell {
 
   /// Lowest whole-window opacity for Clear, so the popup never vanishes.
   static const minClearOpacity = 0.2;
+
+  /// The popup's size when Tome starts: 1280 x 820, shrunk to 90% of the
+  /// screen on smaller ones (a 1366 x 768 laptop gets 1229 x 691).
+  static Size defaultSize() {
+    const preferred = Size(1280, 820);
+    final displays = PlatformDispatcher.instance.displays;
+    if (displays.isEmpty) return preferred;
+    final d = displays.first;
+    final screen = d.size / d.devicePixelRatio; // logical pixels
+    if (screen.isEmpty) return preferred;
+    // Never below the window's 600 x 400 minimum.
+    double fit(double want, double available, double least) =>
+        want < available ? want : (available > least ? available : least);
+    return Size(
+      fit(preferred.width, screen.width * 0.9, 600),
+      fit(preferred.height, screen.height * 0.9, 400),
+    );
+  }
 
   double _opacity = 1.0;
 
@@ -311,7 +330,7 @@ class DesktopShell {
       ..minimumSize = wm.SizeToNative(const Size(600, 400)).toNative()
       ..isAlwaysOnTop = true
       ..isVisibleInTaskbar = false;
-    window.setSize(wm.SizeToNative(const Size(1000, 640)).toNative(), false);
+    window.setSize(wm.SizeToNative(defaultSize()).toNative(), false);
     window.center();
 
     window.addListener((event) {
