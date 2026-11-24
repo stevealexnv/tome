@@ -2,13 +2,25 @@
 // Pure Dart (no Flutter imports) so it can run in a background isolate
 // and in plain unit tests.
 
-enum EntryKind { hero, item, ability }
+/// What a page shows: a hero, item or ability, or two heroes compared.
+enum EntryKind { hero, item, ability, compare }
 
-/// Identifies one hero, item or ability by its dotaconstants key.
+/// Identifies one hero, item or ability by its dotaconstants key, or two
+/// heroes to compare ("axe|sven", see [EntryRef.compare]).
 class EntryRef {
   const EntryRef(this.kind, this.key);
+
+  /// Heroes [a] and [b] side by side.
+  EntryRef.compare(String a, String b) : this(EntryKind.compare, '$a|$b');
+
   final EntryKind kind;
   final String key;
+
+  /// The two hero keys of a comparison.
+  (String, String) get compared {
+    final i = key.indexOf('|');
+    return i < 0 ? (key, key) : (key.substring(0, i), key.substring(i + 1));
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -266,6 +278,36 @@ class HeroData {
   /// per point of the primary attribute, or 0.45 per point of each for
   /// Universal heroes (since 7.38).
   List<LabelValue> statsAt(int level) {
+    final v = numbersAt(level);
+    num n(String k) => v[k] ?? 0;
+    String fmt(num v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+    // Regen: up to 2 decimals, no trailing zeros (0.95, 3.1, 4).
+    String fmt1(num v) => v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+
+    return [
+      LabelValue('Health', '${n('health').round()} (+${fmt1(n('health_regen'))}/s)'),
+      LabelValue('Mana', '${n('mana').round()} (+${fmt1(n('mana_regen'))}/s)'),
+      LabelValue('Attack', '${n('damage_min').floor()}–${n('damage_max').floor()}'),
+      LabelValue('Attack range', fmt(n('attack_range'))),
+      if (v.containsKey('attacks_per_second'))
+        LabelValue('Attack speed', '${n('attack_speed').round()} (${n('attacks_per_second').toStringAsFixed(2)} attacks/s)'),
+      LabelValue('Base attack time', fmt(n('bat'))),
+      LabelValue('Attack point', fmt(n('attack_point'))),
+      if (n('projectile_speed') > 0) LabelValue('Projectile speed', fmt(n('projectile_speed'))),
+      LabelValue('Move speed', fmt(n('move_speed'))),
+      LabelValue('Armor', n('armor').toStringAsFixed(1)),
+      LabelValue('Magic resistance', '${fmt(n('magic_resistance'))}%'),
+      LabelValue('Vision', '${fmt(n('day_vision'))} day / ${fmt(n('night_vision'))} night'),
+      if (v.containsKey('turn_rate')) LabelValue('Turn rate', fmt(n('turn_rate'))),
+    ];
+  }
+
+  /// The numbers behind [statsAt], by name (health, health_regen, mana,
+  /// mana_regen, damage_min, damage_max, attack_speed, attacks_per_second,
+  /// bat, attack_range, attack_point, projectile_speed, move_speed, armor,
+  /// magic_resistance, day_vision, night_vision, turn_rate, str, agi, int).
+  /// For comparing heroes.
+  Map<String, num> numbersAt(int level) {
     num n(String k) => base[k] ?? 0;
     final str = attributeAt('str', level), agi = attributeAt('agi', level), intel = attributeAt('int', level);
     final up = level - 1;
@@ -288,26 +330,30 @@ class HeroData {
     };
     final attackSpeed = n('base_attack_time') + agi; // dotaconstants' name for base attack speed
     final bat = n('attack_rate');
-    String fmt(num v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
-    // Regen: up to 2 decimals, no trailing zeros (0.95, 3.1, 4).
-    String fmt1(num v) => v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 
-    return [
-      LabelValue('Health', '${health.round()} (+${fmt1(healthRegen)}/s)'),
-      LabelValue('Mana', '${mana.round()} (+${fmt1(manaRegen)}/s)'),
-      LabelValue('Attack', '${(n('base_attack_min') + damageBonus).floor()}–${(n('base_attack_max') + damageBonus).floor()}'),
-      LabelValue('Attack range', fmt(n('attack_range'))),
-      if (bat > 0)
-        LabelValue('Attack speed', '${attackSpeed.round()} (${(attackSpeed / 100 / bat).toStringAsFixed(2)} attacks/s)'),
-      LabelValue('Base attack time', fmt(bat)),
-      LabelValue('Attack point', fmt(n('attack_point'))),
-      if (n('projectile_speed') > 0) LabelValue('Projectile speed', fmt(n('projectile_speed'))),
-      LabelValue('Move speed', fmt(n('move_speed'))),
-      LabelValue('Armor', armor.toStringAsFixed(1)),
-      LabelValue('Magic resistance', '${fmt(n('base_mr'))}%'),
-      LabelValue('Vision', '${fmt(n('day_vision'))} day / ${fmt(n('night_vision'))} night'),
-      if (base['turn_rate'] != null) LabelValue('Turn rate', fmt(n('turn_rate'))),
-    ];
+    return {
+      'str': str,
+      'agi': agi,
+      'int': intel,
+      'health': health,
+      'health_regen': healthRegen,
+      'mana': mana,
+      'mana_regen': manaRegen,
+      'damage_min': n('base_attack_min') + damageBonus,
+      'damage_max': n('base_attack_max') + damageBonus,
+      'attack_speed': attackSpeed,
+      if (bat > 0) 'attacks_per_second': attackSpeed / 100 / bat,
+      'bat': bat,
+      'attack_range': n('attack_range'),
+      'attack_point': n('attack_point'),
+      'projectile_speed': n('projectile_speed'),
+      'move_speed': n('move_speed'),
+      'armor': armor,
+      'magic_resistance': n('base_mr'),
+      'day_vision': n('day_vision'),
+      'night_vision': n('night_vision'),
+      if (base['turn_rate'] != null) 'turn_rate': n('turn_rate'),
+    };
   }
 
   String get primaryAttrName => switch (primaryAttr) {

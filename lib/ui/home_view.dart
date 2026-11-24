@@ -404,6 +404,7 @@ class _DetailPage extends StatelessWidget {
       EntryKind.hero => data.heroes[ref.key]?.name,
       EntryKind.item => data.items[ref.key]?.name,
       EntryKind.ability => data.abilities[ref.key]?.name,
+      EntryKind.compare => 'Compare heroes',
     };
     // Narrow layout: Esc goes back, like it does in the wide detail pane.
     return CallbackShortcuts(

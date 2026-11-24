@@ -179,6 +179,8 @@ class SearchIndex {
   List<SearchResult> search(String query, {int limit = 50}) {
     final q = normalize(query);
     if (q.isEmpty) return const [];
+    final compare = _searchCompare(q);
+    if (compare != null) return compare;
     final parsed = parseMechanics(q);
     if (parsed.mechanics.isNotEmpty) {
       final byMechanic = _searchMechanics(q, parsed.mechanics, parsed.rest);
@@ -210,6 +212,43 @@ class SearchIndex {
       if (s > 0 && s - t.penalty.abs() > best) best = s - t.penalty.abs();
     }
     return best;
+  }
+
+  /// "axe vs sven" (or "v", "versus"): the comparison first, then the two
+  /// heroes. Null unless both sides clearly name a hero.
+  List<SearchResult>? _searchCompare(String q) {
+    final m = RegExp(r'^(.+?) (?:vs|v|versus) (.+)$').firstMatch(q);
+    if (m == null) return null;
+    SearchEntry? hero(String side) {
+      SearchEntry? best;
+      var bestScore = 0;
+      for (final e in entries) {
+        if (e.ref.kind != EntryKind.hero) continue;
+        final s = _bestScore(e, side);
+        if (s > bestScore) {
+          best = e;
+          bestScore = s;
+        }
+      }
+      return bestScore >= 600 ? best : null; // a name, alias or clear prefix
+    }
+
+    final a = hero(m[1]!), b = hero(m[2]!);
+    if (a == null || b == null || a == b) return null;
+    return [
+      SearchResult(
+        SearchEntry(
+          ref: EntryRef.compare(a.ref.key, b.ref.key),
+          name: '${a.name} vs ${b.name}',
+          subtitle: 'Compare heroes',
+          icon: a.icon,
+          aliases: const [],
+        ),
+        2000,
+      ),
+      SearchResult(a, 1000),
+      SearchResult(b, 1000),
+    ];
   }
 
   /// Words that narrow a mechanic search to one kind ("silence item").

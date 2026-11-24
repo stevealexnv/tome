@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/mechanics.dart';
 import '../data/models.dart';
 import '../voice/voice_player.dart';
+import 'compare_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -21,6 +22,7 @@ void playVoiceFor(EntryRef ref) {
     case EntryKind.ability:
       VoicePlayer.instance.playAbility(ref.key);
     case EntryKind.item:
+    case EntryKind.compare:
       break;
   }
 }
@@ -46,6 +48,10 @@ class DetailView extends StatelessWidget {
       EntryKind.ability => data.abilities[ref.key] == null
           ? const _Missing()
           : _AbilityDetail(ability: data.abilities[ref.key]!, data: data, onOpen: onOpen, onSearch: onSearch),
+      EntryKind.compare => switch ((data.heroes[ref.compared.$1], data.heroes[ref.compared.$2])) {
+          (final a?, final b?) => HeroCompare(a: a, b: b, data: data, onOpen: onOpen),
+          _ => const _Missing(),
+        },
     };
     return SingleChildScrollView(
       key: PageStorageKey('${ref.kind.name}:${ref.key}'),
@@ -127,6 +133,17 @@ class _HeroDetail extends StatelessWidget {
                     waitDuration: const Duration(milliseconds: 500),
                     child: Pill(r, trailing: _RoleDots(level)),
                   ),
+              // Side by side with another hero ("axe vs sven" in search
+              // does the same).
+              Pill(
+                'Compare',
+                color: TomeColors.accent,
+                leading: const Icon(Icons.compare_arrows, size: 14, color: TomeColors.accent),
+                onTap: () async {
+                  final other = await pickHero(context, data, exclude: hero.key);
+                  if (other != null) onOpen(EntryRef.compare(hero.key, other));
+                },
+              ),
             ]),
           ]),
         ),
@@ -136,7 +153,7 @@ class _HeroDetail extends StatelessWidget {
         valueListenable: heroLevel,
         builder: (context, level, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: 14),
-          _LevelSlider(level),
+          LevelSlider(level),
           const SectionTitle('Attributes'),
           Row(children: [
             for (final (attr, label) in const [('str', 'STR'), ('agi', 'AGI'), ('int', 'INT')])
@@ -195,8 +212,8 @@ class _HeroDetail extends StatelessWidget {
 /// from one hero to another compares them at the same level.
 final heroLevel = ValueNotifier<int>(1);
 
-class _LevelSlider extends StatelessWidget {
-  const _LevelSlider(this.level);
+class LevelSlider extends StatelessWidget {
+  const LevelSlider(this.level, {super.key});
 
   final int level;
 
