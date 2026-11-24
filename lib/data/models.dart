@@ -69,9 +69,13 @@ String _titleCase(String s) {
 }
 
 class LabelValue {
-  const LabelValue(this.label, this.value);
+  const LabelValue(this.label, this.value, {this.bonus});
   final String label;
   final String value;
+
+  /// The game's green number after [value] ("+15"), for stats it splits
+  /// into base and bonus; null when there is none.
+  final String? bonus;
 }
 
 // ---------------------------------------------------------------- Abilities
@@ -153,9 +157,50 @@ class AbilityData {
 // ------------------------------------------------------------------- Heroes
 
 class Talent {
-  const Talent(this.level, this.name);
+  Talent(this.level, this.name) : bonus = talentBonus(name);
   final int level; // 1..4 -> hero level 10, 15, 20, 25
   final String name;
+
+  /// What it adds to the hero's stats (keys as in [HeroData.numbersAt],
+  /// plus "all" for all attributes); empty for talents that change an
+  /// ability, which is most of them.
+  final Map<String, num> bonus;
+
+  /// The hero level it unlocks at.
+  int get heroLevel => 5 + level * 5;
+}
+
+/// The stat bonus of a plain stat talent ("+200 Health", "+15 Strength",
+/// "+10% Magic Resistance"); empty for anything else.
+Map<String, num> talentBonus(String name) {
+  final m = RegExp(r'^\+(\d+(?:\.\d+)?)(%?) ([A-Za-z ]+)$').firstMatch(name.trim());
+  if (m == null) return const {};
+  final value = num.parse(m[1]!);
+  final percent = m[2] == '%';
+  final key = switch (m[3]!.toLowerCase()) {
+    'health' || 'max health' || 'hp' => 'health',
+    'health regen' || 'hp regen' => 'health_regen',
+    'mana' || 'max mana' => 'mana',
+    'mana regen' => 'mana_regen',
+    'armor' => 'armor',
+    'strength' => 'str',
+    'agility' => 'agi',
+    'intelligence' => 'int',
+    'all attributes' || 'all stats' => 'all',
+    // Base damage is the game's white number: things that scale with base
+    // damage (Enchant Totem, illusions) scale with it too.
+    'base damage' => 'base_damage',
+    'damage' || 'attack damage' => 'damage',
+    'attack speed' => 'attack_speed',
+    'movement speed' || 'move speed' => 'move_speed',
+    'attack range' => 'attack_range',
+    'magic resistance' => 'magic_resistance',
+    _ => null,
+  };
+  if (key == null) return const {};
+  // Only magic resistance is a percentage; "+10% Movement Speed" isn't flat.
+  if (percent != (key == 'magic_resistance')) return const {};
+  return {key: value};
 }
 
 enum AghsKind {
@@ -277,8 +322,8 @@ class HeroData {
   /// against Valve's level 1 numbers for every hero). Attack damage gets 1
   /// per point of the primary attribute, or 0.45 per point of each for
   /// Universal heroes (since 7.38).
-  List<LabelValue> statsAt(int level) {
-    final v = numbersAt(level);
+  List<LabelValue> statsAt(int level, {Iterable<Talent> talents = const []}) {
+    final v = numbersAt(level, talents: talents);
     num n(String k) => v[k] ?? 0;
     String fmt(num v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
     // Regen: up to 2 decimals, no trailing zeros (0.95, 3.1, 4).
@@ -287,7 +332,12 @@ class HeroData {
     return [
       LabelValue('Health', '${n('health').round()} (+${fmt1(n('health_regen'))}/s)'),
       LabelValue('Mana', '${n('mana').round()} (+${fmt1(n('mana_regen'))}/s)'),
-      LabelValue('Attack', '${n('damage_min').floor()}–${n('damage_max').floor()}'),
+      // White base, green bonus, as in the game: "56–60 +15".
+      LabelValue(
+        'Attack',
+        '${(n('damage_min') - n('damage_bonus')).floor()}–${(n('damage_max') - n('damage_bonus')).floor()}',
+        bonus: n('damage_bonus').floor() > 0 ? '+${n('damage_bonus').floor()}' : null,
+      ),
       LabelValue('Attack range', fmt(n('attack_range'))),
       if (v.containsKey('attacks_per_second'))
         LabelValue('Attack speed', '${n('attack_speed').round()} (${n('attacks_per_second').toStringAsFixed(2)} attacks/s)'),
@@ -295,7 +345,11 @@ class HeroData {
       LabelValue('Attack point', fmt(n('attack_point'))),
       if (n('projectile_speed') > 0) LabelValue('Projectile speed', fmt(n('projectile_speed'))),
       LabelValue('Move speed', fmt(n('move_speed'))),
-      LabelValue('Armor', n('armor').toStringAsFixed(1)),
+      LabelValue(
+        'Armor',
+        (n('armor') - n('armor_bonus')).toStringAsFixed(1),
+        bonus: n('armor_bonus') >= 0.05 ? '+${n('armor_bonus').toStringAsFixed(1)}' : null,
+      ),
       LabelValue('Magic resistance', '${fmt(n('magic_resistance'))}%'),
       LabelValue('Vision', '${fmt(n('day_vision'))} day / ${fmt(n('night_vision'))} night'),
       if (v.containsKey('turn_rate')) LabelValue('Turn rate', fmt(n('turn_rate'))),
@@ -307,34 +361,58 @@ class HeroData {
   /// bat, attack_range, attack_point, projectile_speed, move_speed, armor,
   /// magic_resistance, day_vision, night_vision, turn_rate, str, agi, int).
   /// For comparing heroes.
-  Map<String, num> numbersAt(int level) {
+  Map<String, num> numbersAt(int level, {Iterable<Talent> talents = const []}) {
     num n(String k) => base[k] ?? 0;
-    final str = attributeAt('str', level), agi = attributeAt('agi', level), intel = attributeAt('int', level);
-    final up = level - 1;
-    final (_, strGain) = attributes['str'] ?? (0, 0);
-    final (_, agiGain) = attributes['agi'] ?? (0, 0);
-    final (_, intGain) = attributes['int'] ?? (0, 0);
-    // Level 1 from Valve when there, else from the same formulas.
+    // Stat talents picked and reached by [level] (10, 15, 20, 25).
+    final bonus = <String, num>{};
+    for (final t in talents) {
+      if (t.heroLevel > level) continue;
+      t.bonus.forEach((k, v) => bonus[k] = (bonus[k] ?? 0) + v);
+    }
+    num b(String k) => bonus[k] ?? 0;
+    final str = attributeAt('str', level) + b('str') + b('all');
+    final agi = attributeAt('agi', level) + b('agi') + b('all');
+    final intel = attributeAt('int', level) + b('int') + b('all');
+    // Level 1 from Valve when there, else from the same formulas; then
+    // what each attribute point gained since level 1 adds.
     final str1 = attributeAt('str', 1), agi1 = attributeAt('agi', 1), int1 = attributeAt('int', 1);
     num one(String k, num computed) => levelOne[k] ?? computed;
-    final health = one('health', n('base_health') + 20 * str1) + 20 * strGain * up;
-    final healthRegen = one('health_regen', n('base_health_regen') + 0.1 * str1) + 0.1 * strGain * up;
-    final mana = one('mana', n('base_mana') + 12 * int1) + 12 * intGain * up;
-    final manaRegen = one('mana_regen', n('base_mana_regen') + 0.05 * int1) + 0.05 * intGain * up;
-    final armor = one('armor', n('base_armor') + agi1 / 6) + agiGain / 6 * up;
-    final damageBonus = switch (primaryAttr) {
-      'str' => str,
-      'agi' => agi,
-      'int' => intel,
-      _ => 0.45 * (str + agi + intel),
-    };
-    final attackSpeed = n('base_attack_time') + agi; // dotaconstants' name for base attack speed
+    final health = one('health', n('base_health') + 20 * str1) + 20 * (str - str1) + b('health');
+    final healthRegen =
+        one('health_regen', n('base_health_regen') + 0.1 * str1) + 0.1 * (str - str1) + b('health_regen');
+    final mana = one('mana', n('base_mana') + 12 * int1) + 12 * (intel - int1) + b('mana');
+    final manaRegen = one('mana_regen', n('base_mana_regen') + 0.05 * int1) + 0.05 * (intel - int1) + b('mana_regen');
+    final armor = one('armor', n('base_armor') + agi1 / 6) + (agi - agi1) / 6 + b('armor');
+    // The game splits damage, armor and attributes into a white base and a
+    // green bonus: base is from levelling (and "Base Damage" talents),
+    // bonus from talents, including what bonus attributes add.
+    final strBase = attributeAt('str', level), agiBase = attributeAt('agi', level), intBase = attributeAt('int', level);
+    num attrDamage(num s, num a, num i) => switch (primaryAttr) {
+          'str' => s,
+          'agi' => a,
+          'int' => i,
+          _ => 0.45 * (s + a + i),
+        };
+    final damageBase = attrDamage(strBase, agiBase, intBase) + b('base_damage');
+    final damageGreen = attrDamage(str, agi, intel) - attrDamage(strBase, agiBase, intBase) + b('damage');
+    final damageBonus = damageBase + damageGreen;
+    final armorGreen = (agi - agiBase) / 6 + b('armor');
+    // dotaconstants' "base_attack_time" is the base attack speed.
+    final attackSpeed = n('base_attack_time') + agi + b('attack_speed');
     final bat = n('attack_rate');
+    // Magic resistance stacks multiplicatively.
+    final magicRes = 100 - (100 - n('base_mr')) * (100 - b('magic_resistance')) / 100;
 
     return {
       'str': str,
       'agi': agi,
       'int': intel,
+      // The green parts of str/agi/int, damage_min/max and armor.
+      'str_bonus': str - strBase,
+      'agi_bonus': agi - agiBase,
+      'int_bonus': intel - intBase,
+      'damage_bonus': damageGreen,
+      'armor_bonus': armorGreen,
       'health': health,
       'health_regen': healthRegen,
       'mana': mana,
@@ -344,12 +422,12 @@ class HeroData {
       'attack_speed': attackSpeed,
       if (bat > 0) 'attacks_per_second': attackSpeed / 100 / bat,
       'bat': bat,
-      'attack_range': n('attack_range'),
+      'attack_range': n('attack_range') + b('attack_range'),
       'attack_point': n('attack_point'),
       'projectile_speed': n('projectile_speed'),
-      'move_speed': n('move_speed'),
+      'move_speed': n('move_speed') + b('move_speed'),
       'armor': armor,
-      'magic_resistance': n('base_mr'),
+      'magic_resistance': magicRes,
       'day_vision': n('day_vision'),
       'night_vision': n('night_vision'),
       if (base['turn_rate'] != null) 'turn_rate': n('turn_rate'),

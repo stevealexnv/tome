@@ -92,16 +92,30 @@ class HeroCompare extends StatelessWidget {
         b: _Header(hero: b, onOpen: onOpen, onChange: () => replace(first: false)),
         divider: false,
       ),
-      ValueListenableBuilder<int>(
-        valueListenable: heroLevel,
-        builder: (context, level, _) {
-          final va = a.numbersAt(level), vb = b.numbersAt(level);
+      ListenableBuilder(
+        listenable: Listenable.merge([heroLevel, talentPicks]),
+        builder: (context, _) {
+          final level = heroLevel.value;
+          // Talents picked on each hero's page count here too.
+          final ta = talentPicks.of(a.key), tb = talentPicks.of(b.key);
+          final va = a.numbersAt(level, talents: ta), vb = b.numbersAt(level, talents: tb);
+          String counted(HeroData h, List<Talent> picked) {
+            final names = [for (final t in picked) if (t.heroLevel <= level && t.bonus.isNotEmpty) t.name];
+            return names.isEmpty ? '' : '${h.name}: ${names.join(', ')}';
+          }
+
+          final talentNote = [counted(a, ta), counted(b, tb)].where((s) => s.isNotEmpty).join('   ·   ');
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const SizedBox(height: 14),
             LevelSlider(level),
             const SectionTitle('Attributes'),
             for (final r in _attributes) _CompareRow(row: r, a: va[r.key], b: vb[r.key]),
             const SectionTitle('Stats'),
+            if (talentNote.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('With talents: $talentNote', style: t.bodySmall?.copyWith(color: TomeColors.gold)),
+              ),
             for (final r in _rows)
               if (va.containsKey(r.key) || vb.containsKey(r.key)) _CompareRow(row: r, a: va[r.key], b: vb[r.key]),
             const SectionTitle('Roles'),
@@ -112,7 +126,9 @@ class HeroCompare extends StatelessWidget {
             for (final role in {...a.roleLevels.keys, ...b.roleLevels.keys})
               _TextRow(role, _level(a.roleLevels[role]), _level(b.roleLevels[role])),
             const SizedBox(height: 10),
-            Text('From levelling alone: talents, items and abilities are not counted.', style: t.bodySmall),
+            Text(
+                'From levelling and the stat talents picked on each hero\'s page; items and abilities are not counted.',
+                style: t.bodySmall),
           ]);
         },
       ),

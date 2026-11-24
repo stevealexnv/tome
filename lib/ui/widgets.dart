@@ -112,8 +112,11 @@ class Pill extends StatelessWidget {
 
 /// Two-column label/value grid that wraps on narrow widths.
 class StatGrid extends StatelessWidget {
-  const StatGrid(this.rows, {super.key});
+  const StatGrid(this.rows, {super.key, this.bonuses = const {}});
   final List<(String, String)> rows;
+
+  /// Green bonus numbers shown after the value, by label ("Attack": "+15").
+  final Map<String, String> bonuses;
 
   @override
   Widget build(BuildContext context) {
@@ -130,6 +133,9 @@ class StatGrid extends StatelessWidget {
               child: Row(children: [
                 Expanded(child: Text(label, style: Theme.of(context).textTheme.bodySmall)),
                 Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                if (bonuses[label] case final bonus?)
+                  Text(' $bonus',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: TomeColors.agility)),
               ]),
             ),
         ],

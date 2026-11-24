@@ -148,10 +148,15 @@ class _HeroDetail extends StatelessWidget {
           ]),
         ),
       ]),
-      // Attributes and stats at the level picked on the slider.
-      ValueListenableBuilder<int>(
-        valueListenable: heroLevel,
-        builder: (context, level, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      // Attributes and stats at the level picked on the slider, with the
+      // talents picked below.
+      ListenableBuilder(
+        listenable: Listenable.merge([heroLevel, talentPicks]),
+        builder: (context, _) {
+          final level = heroLevel.value;
+          final picked = talentPicks.of(hero.key);
+          final numbers = hero.numbersAt(level, talents: picked);
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: 14),
           LevelSlider(level),
           const SectionTitle('Attributes'),
@@ -173,16 +178,32 @@ class _HeroDetail extends StatelessWidget {
                   child: Row(children: [
                     Text(label, style: TextStyle(color: TomeColors.attribute(attr), fontWeight: FontWeight.w700, fontSize: 12)),
                     const Spacer(),
-                    // The game shows whole points (it rounds gains down).
-                    Text('${hero.attributeAt(attr, level).floor()}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text('  +${fmt(hero.attributes[attr]!.$2)}', style: t.bodySmall),
+                    // The game shows whole points (it rounds gains down):
+                    // white from levelling, green from talents.
+                    Text('${(numbers[attr]! - numbers['${attr}_bonus']!).floor()}',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    if (numbers['${attr}_bonus']!.floor() > 0)
+                      Text(' +${numbers['${attr}_bonus']!.floor()}',
+                          style: const TextStyle(fontWeight: FontWeight.w700, color: TomeColors.agility)),
+                    Text('  +${fmt(hero.attributes[attr]!.$2)}/lvl', style: t.bodySmall),
                   ]),
                 ),
               ),
           ]),
-          const SectionTitle('Stats'),
-          StatGrid([for (final s in hero.statsAt(level)) (s.label, s.value)]),
-        ]),
+          SectionTitle(_withTalents('Stats', hero, picked, level)),
+          Builder(builder: (context) {
+            final stats = hero.statsAt(level, talents: picked);
+            return StatGrid(
+              [for (final s in stats) (s.label, s.value)],
+              bonuses: {for (final s in stats) if (s.bonus != null) s.label: s.bonus!},
+            );
+          }),
+          if (hero.talents.isNotEmpty) ...[
+            const SectionTitle('Talents'),
+            _TalentTree(hero: hero, level: level, picked: picked),
+          ],
+        ]);
+        },
       ),
       const SectionTitle('Abilities'),
       for (final a in abilities)
@@ -200,13 +221,43 @@ class _HeroDetail extends StatelessWidget {
         for (final u in hero.aghs.where((u) => u.abilityKey == null))
           InfoCard(child: _AghsNote(upgrade: u, data: data, showSkill: true)),
       ],
-      if (hero.talents.isNotEmpty) ...[
-        const SectionTitle('Talents'),
-        _TalentTree(talents: hero.talents),
-      ],
     ]);
   }
 }
+
+/// "Stats" plus how many picked talents are counted, if any.
+String _withTalents(String title, HeroData hero, List<Talent> picked, int level) {
+  final counted = picked.where((t) => t.heroLevel <= level && t.bonus.isNotEmpty).length;
+  return counted == 0 ? title : '$title · with $counted talent${counted == 1 ? '' : 's'}';
+}
+
+/// Talents picked per hero: one per tier (10, 15, 20, 25). Shared by the
+/// hero page and comparisons; kept while Tome runs.
+class TalentPicks extends ChangeNotifier {
+  final _picks = <String, Map<int, Talent>>{};
+
+  List<Talent> of(String hero) => [...?_picks[hero]?.values];
+
+  bool isPicked(String hero, Talent t) => _picks[hero]?[t.level] == t;
+
+  /// Picks [t], replacing the other talent of its tier; picking it again
+  /// clears the tier.
+  void toggle(String hero, Talent t) {
+    final tiers = _picks.putIfAbsent(hero, () => {});
+    if (tiers[t.level] == t) {
+      tiers.remove(t.level);
+    } else {
+      tiers[t.level] = t;
+    }
+    notifyListeners();
+  }
+
+  void clear(String hero) {
+    if (_picks.remove(hero) != null) notifyListeners();
+  }
+}
+
+final talentPicks = TalentPicks();
 
 /// The level hero pages show stats for. Shared by all heroes, so moving
 /// from one hero to another compares them at the same level.
@@ -221,7 +272,7 @@ class LevelSlider extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Tooltip(
-      message: 'From levelling alone: talents, items and abilities are not counted',
+      message: 'From levelling and the stat talents you pick; items and abilities are not counted',
       waitDuration: const Duration(milliseconds: 700),
       child: Row(children: [
         Text('LEVEL', style: t.labelSmall),
@@ -278,24 +329,80 @@ class _RoleDots extends StatelessWidget {
   }
 }
 
+const _statMark = WidgetSpan(
+  alignment: PlaceholderAlignment.middle,
+  child: Icon(Icons.bar_chart, size: 14, color: TomeColors.gold),
+);
+
 class _TalentTree extends StatelessWidget {
-  const _TalentTree({required this.talents});
-  final List<Talent> talents;
+  const _TalentTree({required this.hero, required this.level, required this.picked});
+  final HeroData hero;
+  final int level;
+  final List<Talent> picked;
 
   @override
   Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
     final byLevel = <int, List<Talent>>{};
-    for (final tl in talents) {
+    for (final tl in hero.talents) {
       byLevel.putIfAbsent(tl.level, () => []).add(tl);
     }
     final levels = byLevel.keys.toList()..sort((a, b) => b.compareTo(a));
+
+    Widget side(Talent? tl, TextAlign align) {
+      if (tl == null) return const Expanded(child: SizedBox());
+      final isPicked = talentPicks.isPicked(hero.key, tl);
+      final reached = tl.heroLevel <= level;
+      final counts = tl.bonus.isNotEmpty;
+      final tip = switch ((counts, isPicked, reached)) {
+        (false, _, _) => 'Changes an ability: not counted in the stats above',
+        (true, true, true) => 'Counted in the stats above',
+        (true, true, false) => 'Counted from level ${tl.heroLevel}: move the level slider up',
+        (true, false, _) => 'Pick to add it to the stats above',
+      };
+      return Expanded(
+        child: Tooltip(
+          message: tip,
+          waitDuration: const Duration(milliseconds: 500),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () => talentPicks.toggle(hero.key, tl),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+              decoration: BoxDecoration(
+                color: isPicked ? TomeColors.gold.withValues(alpha: reached ? 0.14 : 0.06) : null,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: isPicked ? TomeColors.gold.withValues(alpha: reached ? 0.8 : 0.35) : Colors.transparent,
+                ),
+              ),
+              child: Text.rich(
+                TextSpan(children: [
+                  // A chart mark on talents that change the stats, on the
+                  // side facing the level.
+                  if (counts && align == TextAlign.left) ...[_statMark, const TextSpan(text: ' ')],
+                  TextSpan(text: tl.name),
+                  if (counts && align == TextAlign.right) ...[const TextSpan(text: ' '), _statMark],
+                ]),
+                textAlign: align,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: isPicked && !reached ? TomeColors.textMuted : TomeColors.text,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return InfoCard(
       child: Column(children: [
         for (final lvl in levels)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
+            padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(children: [
-              Expanded(child: Text(byLevel[lvl]!.first.name, textAlign: TextAlign.right, style: const TextStyle(fontSize: 12.5))),
+              side(byLevel[lvl]!.first, TextAlign.right),
               Container(
                 width: 40,
                 margin: const EdgeInsets.symmetric(horizontal: 12),
@@ -304,11 +411,24 @@ class _TalentTree extends StatelessWidget {
                 alignment: Alignment.center,
                 child: Text('${5 + lvl * 5}', style: const TextStyle(color: TomeColors.gold, fontWeight: FontWeight.w700, fontSize: 12)),
               ),
-              Expanded(
-                child: Text(byLevel[lvl]!.length > 1 ? byLevel[lvl]![1].name : '', style: const TextStyle(fontSize: 12.5)),
-              ),
+              side(byLevel[lvl]!.length > 1 ? byLevel[lvl]![1] : null, TextAlign.left),
             ]),
           ),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(
+            child: Text(
+              'Click a talent to pick it. Ones marked with a chart add to the stats from their level; '
+              'the rest change abilities.',
+              style: t.bodySmall,
+            ),
+          ),
+          if (picked.isNotEmpty)
+            TextButton(
+              onPressed: () => talentPicks.clear(hero.key),
+              child: const Text('Clear'),
+            ),
+        ]),
       ]),
     );
   }
