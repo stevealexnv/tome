@@ -83,7 +83,9 @@ class _HeroDetail extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final attrColor = TomeColors.attribute(hero.primaryAttr);
-    final abilities = hero.abilityKeys.map((k) => data.abilities[k]).whereType<AbilityData>().toList();
+    // Innate abilities first (as in the game's ability bar), then the rest in order.
+    final all = hero.abilityKeys.map((k) => data.abilities[k]).whereType<AbilityData>();
+    final abilities = [...all.where((a) => a.isInnate), ...all.where((a) => !a.isInnate)];
 
     String fmt(num v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 
@@ -214,13 +216,23 @@ class _HeroDetail extends StatelessWidget {
         },
       ),
       const SectionTitle('Abilities'),
-      for (final a in abilities)
-        _AbilityCard(
-          ability: a,
-          data: data,
-          onTapTitle: () => onOpen(EntryRef(EntryKind.ability, a.key)),
-          onSearch: onSearch,
-        ),
+      // With the talents learned at the slider's level.
+      ListenableBuilder(
+        listenable: Listenable.merge([heroLevel, talentPicks]),
+        builder: (context, _) {
+          final learned = talentPicks.counted(hero, heroLevel.value);
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final a in abilities)
+              _AbilityCard(
+                ability: a,
+                data: data,
+                onTapTitle: () => onOpen(EntryRef(EntryKind.ability, a.key)),
+                onSearch: onSearch,
+                talents: learned,
+              ),
+          ]);
+        },
+      ),
       // Upgrades show inside the card of the ability they change. These are
       // the few whose ability has no card (new abilities missing from the
       // data, like Broodmother's Spinner's Snare).
@@ -835,17 +847,45 @@ class _AghsNote extends StatelessWidget {
 }
 
 class _AbilityCard extends StatelessWidget {
-  const _AbilityCard({required this.ability, required this.data, this.onTapTitle, this.onSearch});
+  const _AbilityCard({
+    required this.ability,
+    required this.data,
+    this.onTapTitle,
+    this.onSearch,
+    this.talents = const [],
+  });
 
   final AbilityData ability;
   final GameData data;
   final VoidCallback? onTapTitle;
   final SearchFor? onSearch;
 
+  /// The talents the hero has learned at the slider's level; the ones
+  /// about this ability show their change in green.
+  final List<Talent> talents;
+
   @override
   Widget build(BuildContext context) {
     final a = ability;
     final t = Theme.of(context).textTheme;
+    // Learned talents about this ability, by what they change.
+    final changes = talentChanges(a, talents);
+    String? changeOf(String target) {
+      final texts = [for (final c in changes) if (c.target == target) c.text];
+      return texts.isEmpty ? null : texts.join(' ');
+    }
+
+    Widget? green(String? text) => text == null
+        ? null
+        : Text(text, style: const TextStyle(fontSize: 12, color: TomeColors.agility, fontWeight: FontWeight.w700));
+    final shown = {for (final at in a.attribs) at.label.toLowerCase()};
+    // Values the card hides (cast range, some durations) appear once a
+    // learned talent changes them.
+    final hiddenChanged = {
+      for (final c in changes)
+        if (c.target case final target? when !shown.contains(target) && a.values.containsKey(target)) target,
+    };
+    String titleCase(String s) => s.split(' ').map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
     final meta = <(String, String)>[
       if (a.behavior.isNotEmpty) ('Ability', a.behavior.join(', ')),
       if (a.targetTeam != null) ('Affects', a.targetTeam!),
@@ -881,9 +921,11 @@ class _AbilityCard extends StatelessWidget {
               Wrap(spacing: 6, runSpacing: 4, children: [
                 if (a.isInnate) const Pill('Innate', color: TomeColors.gold),
                 if (a.cooldown != null)
-                  Pill('CD ${a.cooldown}', leading: const Icon(Icons.schedule, size: 13, color: TomeColors.textMuted)),
+                  Pill('CD ${a.cooldown}',
+                      leading: const Icon(Icons.schedule, size: 13, color: TomeColors.textMuted),
+                      trailing: green(changeOf('cooldown'))),
                 if (a.manaCost != null)
-                  Pill('Mana ${a.manaCost}', color: TomeColors.mana),
+                  Pill('Mana ${a.manaCost}', color: TomeColors.mana, trailing: green(changeOf('mana'))),
               ]),
             ]),
           ),
@@ -904,9 +946,33 @@ class _AbilityCard extends StatelessWidget {
             ),
             child: _AghsNote(upgrade: u, data: data),
           ),
-        if (meta.isNotEmpty || a.attribs.isNotEmpty) ...[
+        if (meta.isNotEmpty || a.attribs.isNotEmpty || hiddenChanged.isNotEmpty) ...[
           const SizedBox(height: 10),
-          StatGrid([...meta, for (final at in a.attribs) (at.label, at.value)]),
+          // As in hero stats: the data's value in white, the talent's
+          // change in green after it ("60 / 80 / 100 / 120 +40").
+          StatGrid(
+            [
+              ...meta,
+              for (final at in a.attribs) (at.label, at.value),
+              for (final h in hiddenChanged) (titleCase(h), joinLevels(a.values[h]) ?? ''),
+            ],
+            bonuses: {
+              for (final at in a.attribs) at.label: ?changeOf(at.label.toLowerCase()),
+              for (final h in hiddenChanged) titleCase(h): ?changeOf(h),
+            },
+          ),
+        ],
+        // Every learned talent about this ability, including ones with no
+        // number on the card ("+1 Multishot Arrow Per Wave").
+        if (changes.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text.rich(
+            TextSpan(children: [
+              const TextSpan(text: 'Talents: ', style: TextStyle(color: TomeColors.textMuted)),
+              TextSpan(text: {for (final c in changes) c.talent.name}.join('  ·  ')),
+            ]),
+            style: const TextStyle(fontSize: 12, color: TomeColors.gold),
+          ),
         ],
       ]),
     );
@@ -938,7 +1004,16 @@ class _AbilityDetail extends StatelessWidget {
             },
           ),
         ),
-      _AbilityCard(ability: ability, data: data, onSearch: onSearch),
+      // With the talents the hero page has learned at its level.
+      ListenableBuilder(
+        listenable: Listenable.merge([heroLevel, talentPicks]),
+        builder: (context, _) => _AbilityCard(
+          ability: ability,
+          data: data,
+          onSearch: onSearch,
+          talents: hero == null ? const [] : talentPicks.counted(hero, heroLevel.value),
+        ),
+      ),
       if (ability.lore != null) ...[
         const SectionTitle('Lore'),
         Text(ability.lore!, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic)),

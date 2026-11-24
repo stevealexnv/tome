@@ -346,10 +346,15 @@ int? buffMaxStacks(AbilityData a, AbilityBuff b, int level,
 /// What a talent says about one ability: its number(s) and what they're
 /// for ("+12 Dragon Blood HP Regen/Armor" -> [12], ["hp regen", "armor"]).
 class _TalentAbout {
-  _TalentAbout(this.values, this.percent, this.parts);
+  _TalentAbout(this.values, this.percent, this.parts, {this.text = '', this.unit = ''});
   final List<num> values;
   final bool percent;
   final List<String> parts;
+
+  /// The number as written ("+40", "-3s", "2.5x"), and its unit ("%",
+  /// "s", "x" or "").
+  final String text;
+  final String unit;
 
   /// The value for part [i]: its own when the talent has one per part;
   /// for "+20/35 Bloodlust / Self Attack Speed" (allies / the hero) the
@@ -375,14 +380,74 @@ _TalentAbout? _talentAbout(String talent, String abilityName) {
   if (m == null) return null;
   final values = [for (final v in m[1]!.split('/')) num.parse(v)];
   final parts = [for (final p in m[3]!.split('/')) p.trim()]..removeWhere((p) => p.isEmpty);
-  return parts.isEmpty ? null : _TalentAbout(values, m[2] == '%', parts);
+  return parts.isEmpty ? null : _TalentAbout(values, m[2] == '%', parts, text: '${m[1]}${m[2] ?? ''}', unit: m[2] ?? '');
 }
+
+/// One learned talent's change to an ability card.
+class AbilityTalentChange {
+  const AbilityTalentChange(this.talent, this.target, this.text);
+  final Talent talent;
+
+  /// What it changes on the card: an attribute label as shown ("Damage"),
+  /// "cooldown", "mana", or null when it has no number there ("+1 Multishot
+  /// Arrow Per Wave").
+  final String? target;
+
+  /// The change as the talent writes it: "+40", "-3s", "-50%", "2.5x".
+  final String text;
+}
+
+/// What [talents] say about ability [a], matched to its values by words:
+/// "+40 Counter Helix Damage" -> "damage", "-3s Blade Fury Cooldown" ->
+/// cooldown, "+70 Berserker's Call AoE" -> "radius", "+125 Blink Cast
+/// Range" -> "cast range" (a value the card hides until a talent changes
+/// it). Targets are lowercase labels of [AbilityData.values].
+List<AbilityTalentChange> talentChanges(AbilityData a, Iterable<Talent> talents) {
+  final labels = a.values.keys;
+  final out = <AbilityTalentChange>[];
+  for (final t in talents) {
+    final m = _talentAbout(t.name, a.name);
+    if (m == null) continue;
+    for (final part in m.parts) {
+      var words = _words(part);
+      String? target;
+      if (words.contains('cooldown')) {
+        target = 'cooldown';
+      } else if (words.containsAll({'mana', 'cost'}) && words.length == 2) {
+        target = 'mana';
+      } else {
+        if (words.contains('aoe')) words = {...words}..remove('aoe')..add('radius');
+        // The row with exactly these words, else the one containing them
+        // with the fewest other words.
+        var best = 1 << 30;
+        for (final label in labels) {
+          final lw = _words(label);
+          if (!lw.containsAll(words) || words.isEmpty) continue;
+          final extra = lw.length - words.length;
+          if (extra < best) {
+            best = extra;
+            target = label;
+          }
+        }
+      }
+      // "Damage/Heal" can name the same "heal/damage" value twice.
+      if (target != null && out.any((c) => c.talent == t && c.target == target)) continue;
+      out.add(AbilityTalentChange(t, target, m.text));
+    }
+    if (m.parts.isEmpty) out.add(AbilityTalentChange(t, null, m.text));
+  }
+  return out;
+}
+
+/// Whether talent [t] is about ability [a] at all.
+bool talentIsAbout(Talent t, AbilityData a) => _talentAbout(t.name, a.name) != null;
 
 /// Words of a label, compared loosely: "Bonus HP Regen", "Regeneration"
 /// and "health regen" share "regen"; "BAT" is base attack time.
 Set<String> _words(String s) => s
     .toLowerCase()
     .replaceAll(RegExp(r'\bbat\b'), 'base attack time')
+    .replaceAll(RegExp(r'\bcd\b'), 'cooldown')
     .replaceAll(RegExp(r'\bhp\b'), 'health')
     .replaceAll('regeneration', 'regen')
     .replaceAll(RegExp(r'move ?speed|movement speed|movespeed'), 'movespeed')

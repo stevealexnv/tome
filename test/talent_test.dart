@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tome/data/ability_buffs.dart';
 import 'package:tome/data/models.dart';
 import 'package:tome/search/search_index.dart';
 import 'package:tome/ui/detail_view.dart';
@@ -162,6 +163,45 @@ void main() {
     expect(withPoints['damage_bonus']! - plain['damage_bonus']!, closeTo(14, 1e-9)); // Strength hero
   });
 
+  test('talents about an ability are matched to its values', () {
+    final axe = data.heroes['axe']!;
+    final helix = data.abilities['axe_counter_helix']!;
+    final call = data.abilities['axe_berserkers_call']!;
+    final changes = [
+      ...talentChanges(helix, axe.talents),
+      ...talentChanges(call, axe.talents),
+    ];
+    String? target(String talent) => changes.firstWhere((c) => c.talent.name == talent).target;
+    expect(target('+40 Counter Helix Damage'), 'damage');
+    expect(target('+70 Berserker\'s Call AoE'), 'radius');
+    expect(target('+10 Berserker\'s Call Armor'), 'bonus armor');
+    final am = data.heroes['antimage']!;
+    final blink = talentChanges(data.abilities['antimage_blink']!, am.talents);
+    expect({for (final c in blink) c.target}, containsAll(['cooldown', 'cast range']));
+  });
+
+  testWidgets('ability cards show learned talents in green', (tester) async {
+    tester.view.physicalSize = const Size(1400, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    heroLevel.value = 30; // all talents learned
+    addTearDown(() => heroLevel.value = 1);
+    await tester.pumpWidget(MaterialApp(home: TomeHome(data: data, index: SearchIndex.fromGameData(data))));
+    await tester.enterText(find.byType(TextField), 'axe');
+    await tester.pump();
+
+    // Counter Helix: "+40" after its damage; Berserker's Call: "+70" after
+    // its radius; and the talents listed under the cards.
+    expect(find.text(' +40'), findsOneWidget);
+    expect(find.text(' +70'), findsOneWidget);
+    expect(find.textContaining('+40 Counter Helix Damage'), findsWidgets);
+
+    // At level 1 no talent is learned, so nothing is added.
+    heroLevel.value = 1;
+    await tester.pump();
+    expect(find.text(' +40'), findsNothing);
+  });
+
   test('at 30, all of a hero\'s stat talents add up', () {
     final axe = data.heroes['axe']!;
     final all = TalentPicks().counted(axe, 30);
@@ -194,5 +234,21 @@ void main() {
     await tester.pump();
     expect(find.text(health([str15])), findsOneWidget);
     expect(find.text('STATS · WITH 1 TALENT AND 5 ATTRIBUTE POINTS'), findsOneWidget);
+  });
+
+  testWidgets('the innate ability comes first in the abilities section', (tester) async {
+    tester.view.physicalSize = const Size(1400, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: TomeHome(data: data, index: SearchIndex.fromGameData(data))));
+    await tester.enterText(find.byType(TextField), 'axe');
+    await tester.pump();
+    final axe = data.heroes['axe']!;
+    final innate = data.abilities[axe.abilityKeys.firstWhere((k) => data.abilities[k]!.isInnate)]!;
+    final firstRegular = data.abilities[axe.abilityKeys.firstWhere((k) => !data.abilities[k]!.isInnate)]!;
+    // The card titles (the last of each name on the page).
+    final innateY = tester.getTopLeft(find.text(innate.name).last).dy;
+    final regularY = tester.getTopLeft(find.text(firstRegular.name).last).dy;
+    expect(innateY, lessThan(regularY));
   });
 }
