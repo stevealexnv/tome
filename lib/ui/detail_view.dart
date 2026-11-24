@@ -152,15 +152,17 @@ class _HeroDetail extends StatelessWidget {
       // Attributes and stats at the level picked on the slider, with the
       // talents picked below.
       ListenableBuilder(
-        listenable: Listenable.merge([heroLevel, talentPicks, buffPicks]),
+        listenable: Listenable.merge([heroLevel, talentPicks, buffPicks, attributePoints]),
         builder: (context, _) {
           final level = heroLevel.value;
-          final picked = talentPicks.of(hero.key);
-          final mods = buffPicks.modsFor(hero, data, level, picked);
+          // The talents the hero has at this level (all of them at 30).
+          final picked = talentPicks.counted(hero, level);
+          final mods = heroMods(hero, data, level, picked);
           final numbers = hero.numbersAt(level, talents: picked, mods: mods);
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: 14),
           LevelSlider(level),
+          _AttributePointsRow(hero: hero, level: level),
           const SectionTitle('Attributes'),
           Row(children: [
             for (final (attr, label) in const [('str', 'STR'), ('agi', 'AGI'), ('int', 'INT')])
@@ -235,10 +237,15 @@ class _HeroDetail extends StatelessWidget {
 /// counted, if any.
 String _withExtras(HeroData hero, GameData data, List<Talent> picked, int level) {
   final talents =
-      picked.where((t) => t.heroLevel <= level && (t.bonus.isNotEmpty || talentImprovesBuff(t, hero, data))).length;
+      picked.where((t) => buffPicks.talentCounts(t, hero, data, level)).length;
   final abilities = buffPicks.activeCount(hero, data, level);
+  final points = attributePoints.pointsFor(hero.key, level);
   String n(int count, String what) => '$count $what${count == 1 ? '' : 's'}';
-  final parts = [if (talents > 0) n(talents, 'talent'), if (abilities > 0) n(abilities, 'ability')];
+  final parts = [
+    if (talents > 0) n(talents, 'talent'),
+    if (abilities > 0) n(abilities, 'ability'),
+    if (points > 0) n(points, 'attribute point'),
+  ];
   return parts.isEmpty ? 'Stats' : 'Stats · with ${parts.join(' and ')}'.replaceAll('abilitys', 'abilities');
 }
 
@@ -309,6 +316,16 @@ class BuffPicks extends ChangeNotifier {
 
   int activeCount(HeroData hero, GameData data, int heroLevel) => _active(hero, data, heroLevel).length;
 
+  /// Whether talent [t] changes [hero]'s stats at [heroLevel]: a stat
+  /// talent once reached, or one improving an ability that's ticked and
+  /// learnable.
+  bool talentCounts(Talent t, HeroData hero, GameData data, int heroLevel) {
+    if (t.heroLevel > heroLevel) return false;
+    if (t.bonus.isNotEmpty) return true;
+    final b = improvedBuff(t, hero, data);
+    return b != null && _active(hero, data, heroLevel).any((active) => active.$2 == b);
+  }
+
   /// The stat changes of [hero]'s switched-on buffs, with the [talents]
   /// that improve them.
   List<StatMod> modsFor(HeroData hero, GameData data, int heroLevel, List<Talent> talents) => [
@@ -322,6 +339,52 @@ class BuffPicks extends ChangeNotifier {
 }
 
 final buffPicks = BuffPicks();
+
+/// Skill points spent on the Attribute Bonus (+2 to all attributes each,
+/// up to 7, from level 2 since patch 7.38), per hero. Not in the game data.
+/// The default is the points left after maxing abilities (15 points), so
+/// none before 16 and all 7 at 22, matching the ability levels hero pages
+/// assume; the page can change it.
+class AttributePoints extends ChangeNotifier {
+  static const maxPoints = 7;
+  static const perPoint = 2;
+
+  /// Points the ability levels leave: abilities take 15 (4 + 4 + 4 + 3).
+  static int defaultAt(int level) => (level - 15).clamp(0, maxPoints);
+
+  /// The most a hero can have at [level]: one point per level from 2.
+  static int maxAt(int level) => (level - 1).clamp(0, maxPoints);
+
+  final _picked = <String, int>{};
+
+  int pointsFor(String hero, int level) => (_picked[hero] ?? defaultAt(level)).clamp(0, maxAt(level));
+
+  bool isDefault(String hero) => !_picked.containsKey(hero);
+
+  void set(String hero, int points) {
+    _picked[hero] = points;
+    notifyListeners();
+  }
+
+  void reset(String hero) {
+    if (_picked.remove(hero) != null) notifyListeners();
+  }
+
+  /// The stat change for [hero] at [level]: +2 per point to all attributes.
+  List<StatMod> modsFor(String hero, int level) {
+    final points = pointsFor(hero, level);
+    return points == 0 ? const [] : [StatMod(StatOp.add, points * perPoint, stat: 'all')];
+  }
+}
+
+final attributePoints = AttributePoints();
+
+/// Everything set for [hero] at [level] that changes its stats besides
+/// talents: ability buffs and attribute points.
+List<StatMod> heroMods(HeroData hero, GameData data, int level, List<Talent> talents) => [
+      ...buffPicks.modsFor(hero, data, level, talents),
+      ...attributePoints.modsFor(hero.key, level),
+    ];
 
 /// The hero's abilities that change stats: on/off, level, and stacks.
 class _BuffList extends StatelessWidget {
@@ -370,8 +433,8 @@ class _BuffList extends StatelessWidget {
           if (b.kind == BuffKind.stacks && max > 0) ...[
             _Stepper(
               value: buffPicks.stacksFor(hero.key, a, b, abilityLevel,
-                  talents: talentPicks.of(hero.key), heroLevel: level),
-              max: buffMaxStacks(a, b, abilityLevel, talents: talentPicks.of(hero.key), heroLevel: level) ?? 0,
+                  talents: talentPicks.counted(hero, level), heroLevel: level),
+              max: buffMaxStacks(a, b, abilityLevel, talents: talentPicks.counted(hero, level), heroLevel: level) ?? 0,
               label: 'stacks',
               onChanged: (v) {
                 buffPicks.setStacks(hero.key, b, v);
@@ -428,6 +491,40 @@ class _BuffList extends StatelessWidget {
   }
 }
 
+/// Skill points in the Attribute Bonus, under the level slider.
+class _AttributePointsRow extends StatelessWidget {
+  const _AttributePointsRow({required this.hero, required this.level});
+  final HeroData hero;
+  final int level;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final points = attributePoints.pointsFor(hero.key, level);
+    final max = AttributePoints.maxAt(level);
+    return Tooltip(
+      message: 'Skill points spent on +2 to all attributes instead of abilities (up to 7, from level 2). '
+          'By default, the points left after maxing abilities.',
+      waitDuration: const Duration(milliseconds: 700),
+      child: Row(children: [
+        Text('ATTRIBUTE BONUS', style: t.labelSmall),
+        const SizedBox(width: 8),
+        Text(points == 0 ? '' : '+${points * AttributePoints.perPoint} all attributes',
+            style: const TextStyle(fontSize: 12.5, color: TomeColors.agility, fontWeight: FontWeight.w600)),
+        const Spacer(),
+        if (!attributePoints.isDefault(hero.key))
+          TextButton(onPressed: () => attributePoints.reset(hero.key), child: const Text('Default')),
+        _Stepper(
+          value: points,
+          max: max,
+          label: 'points',
+          onChanged: (v) => attributePoints.set(hero.key, v),
+        ),
+      ]),
+    );
+  }
+}
+
 /// "− 10 / 10 stacks +".
 class _Stepper extends StatelessWidget {
   const _Stepper({required this.value, required this.max, required this.label, required this.onChanged});
@@ -453,25 +550,53 @@ class _Stepper extends StatelessWidget {
   }
 }
 
-/// Talents picked per hero: one per tier (10, 15, 20, 25). Shared by the
-/// hero page and comparisons; kept while Tome runs.
+/// Talents picked per hero, and which of them a hero has at a level. As in
+/// the game: one talent per tier (10, 15, 20, 25); the skill points at 27,
+/// 28, 29 and 30 learn the other ones, so at 30 a hero has all eight.
+/// Shared by the hero page and comparisons; kept while Tome runs.
 class TalentPicks extends ChangeNotifier {
-  final _picks = <String, Map<int, Talent>>{};
+  /// In the order picked: the first of a tier is its main pick.
+  final _picks = <String, Set<Talent>>{};
 
-  List<Talent> of(String hero) => [...?_picks[hero]?.values];
+  /// Hero levels whose skill point can learn a second talent of a tier.
+  static const extraTalentLevels = [27, 28, 29, 30];
 
-  bool isPicked(String hero, Talent t) => _picks[hero]?[t.level] == t;
+  /// Second talents allowed at [level].
+  static int extraTalents(int level) => extraTalentLevels.where((l) => l <= level).length;
 
-  /// Picks [t], replacing the other talent of its tier; picking it again
-  /// clears the tier.
-  void toggle(String hero, Talent t) {
-    final tiers = _picks.putIfAbsent(hero, () => {});
-    if (tiers[t.level] == t) {
-      tiers.remove(t.level);
-    } else {
-      tiers[t.level] = t;
+  List<Talent> of(String hero) => [...?_picks[hero]];
+
+  bool isPicked(String hero, Talent t) => _picks[hero]?.contains(t) ?? false;
+
+  /// Picks [t], or unpicks it. Below level 27 picking replaces the other
+  /// talent of its tier; from 27 both can be picked.
+  void toggle(String hero, Talent t, {int level = 1}) {
+    final picks = _picks.putIfAbsent(hero, () => {});
+    if (!picks.remove(t)) {
+      if (extraTalents(level) == 0) picks.removeWhere((p) => p.level == t.level);
+      picks.add(t);
     }
     notifyListeners();
+  }
+
+  /// The talents [hero] has at [level]: every tier's first pick once
+  /// reached, then second picks (lowest tier first) while there are skill
+  /// points from 27 on; at 30, all of them.
+  List<Talent> counted(HeroData hero, int level) {
+    if (level >= HeroData.maxLevel) return hero.talents;
+    final picks = _picks[hero.key] ?? const <Talent>{};
+    var extra = extraTalents(level);
+    final out = <Talent>[];
+    for (final tier in [1, 2, 3, 4]) {
+      final inTier = picks.where((t) => t.level == tier).toList();
+      if (inTier.isEmpty || inTier.first.heroLevel > level) continue;
+      out.add(inTier.first);
+      if (inTier.length > 1 && extra > 0) {
+        out.add(inTier[1]);
+        extra--;
+      }
+    }
+    return out;
   }
 
   void clear(String hero) {
@@ -575,16 +700,23 @@ class _TalentTree extends StatelessWidget {
     Widget side(Talent? tl, TextAlign align) {
       if (tl == null) return const Expanded(child: SizedBox());
       final isPicked = talentPicks.isPicked(hero.key, tl);
+      // Learned at this level: picked and reached, a second pick with a
+      // skill point for it (27-30), or anything at 30. [picked] is that list.
+      final learned = picked.contains(tl);
       final reached = tl.heroLevel <= level;
       // Stat talents, and talents that improve a ticked ability below.
       final improvesBuff = tl.bonus.isEmpty && talentImprovesBuff(tl, hero, data);
       final counts = tl.bonus.isNotEmpty || improvesBuff;
-      final tip = switch ((counts, isPicked, reached)) {
-        (false, _, _) => 'Changes an ability: not counted in the stats above',
-        (true, true, true) when improvesBuff => 'Counted while its ability is ticked below',
-        (true, true, true) => 'Counted in the stats above',
-        (true, true, false) => 'Counted from level ${tl.heroLevel}: move the level slider up',
-        (true, false, _) => 'Pick to add it to the stats above',
+      final tip = switch ((counts, learned, isPicked)) {
+        (false, true, _) => 'Learned. Changes an ability: not counted in the stats above',
+        (false, false, _) => 'Changes an ability: not counted in the stats above',
+        (true, true, _) when improvesBuff => 'Counted while its ability is ticked below',
+        (true, true, _) => 'Counted in the stats above',
+        (true, false, true) when !reached => 'Counted from level ${tl.heroLevel}: move the level slider up',
+        (true, false, true) => 'Both talents of a tier need the skill points at 27, 28, 29 and 30',
+        (true, false, false) => level >= TalentPicks.extraTalentLevels.first
+            ? 'Pick to add it to the stats above (from 27, both talents of a tier can be picked)'
+            : 'Pick to add it to the stats above',
       };
       return Expanded(
         child: Tooltip(
@@ -592,14 +724,23 @@ class _TalentTree extends StatelessWidget {
           waitDuration: const Duration(milliseconds: 500),
           child: InkWell(
             borderRadius: BorderRadius.circular(6),
-            onTap: () => talentPicks.toggle(hero.key, tl),
+            onTap: () => talentPicks.toggle(hero.key, tl, level: level),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+              // Gold when learned; faint gold when picked but not yet.
               decoration: BoxDecoration(
-                color: isPicked ? TomeColors.gold.withValues(alpha: reached ? 0.14 : 0.06) : null,
+                color: learned
+                    ? TomeColors.gold.withValues(alpha: 0.14)
+                    : isPicked
+                        ? TomeColors.gold.withValues(alpha: 0.06)
+                        : null,
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
-                  color: isPicked ? TomeColors.gold.withValues(alpha: reached ? 0.8 : 0.35) : Colors.transparent,
+                  color: learned
+                      ? TomeColors.gold.withValues(alpha: 0.8)
+                      : isPicked
+                          ? TomeColors.gold.withValues(alpha: 0.35)
+                          : Colors.transparent,
                 ),
               ),
               child: Text.rich(
@@ -613,7 +754,7 @@ class _TalentTree extends StatelessWidget {
                 textAlign: align,
                 style: TextStyle(
                   fontSize: 12.5,
-                  color: isPicked && !reached ? TomeColors.textMuted : TomeColors.text,
+                  color: isPicked && !learned ? TomeColors.textMuted : TomeColors.text,
                 ),
               ),
             ),
@@ -644,12 +785,15 @@ class _TalentTree extends StatelessWidget {
         Row(children: [
           Expanded(
             child: Text(
-              'Click a talent to pick it. Ones marked with a chart add to the stats from their level; '
-              'the rest change abilities.',
+              level >= HeroData.maxLevel
+                  ? 'At level 30 a hero has all eight talents. Ones marked with a chart add to the stats; '
+                      'the rest change abilities.'
+                  : 'Click a talent to pick it; from level 27 the other talent of a tier can be picked too, and '
+                      'at 30 all count. Ones marked with a chart add to the stats; the rest change abilities.',
               style: t.bodySmall,
             ),
           ),
-          if (picked.isNotEmpty)
+          if (talentPicks.of(hero.key).isNotEmpty)
             TextButton(
               onPressed: () => talentPicks.clear(hero.key),
               child: const Text('Clear'),

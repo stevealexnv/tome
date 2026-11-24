@@ -72,7 +72,11 @@ void main() {
     // Moving the level changes both columns.
     heroLevel.value = 30;
     await tester.pump();
-    final axe30 = data.heroes['axe']!.numbersAt(30)['health']!.round();
+    // At 30 a hero has all its talents, Axe's +15 Strength included.
+    final axeHero = data.heroes['axe']!;
+    final axe30 = axeHero
+        .numbersAt(30, talents: axeHero.talents, mods: attributePoints.modsFor('axe', 30))['health']!
+        .round(); // with the 7 attribute points a level 30 hero has by default
     expect(find.text('$axe30'), findsOneWidget);
     heroLevel.value = 1;
   });

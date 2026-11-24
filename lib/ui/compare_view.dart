@@ -3,7 +3,6 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../data/ability_buffs.dart' show talentImprovesBuff;
 import '../data/models.dart';
 import '../search/search_index.dart' show normalize;
 import 'detail_view.dart';
@@ -101,19 +100,20 @@ class HeroCompare extends StatelessWidget {
         divider: false,
       ),
       ListenableBuilder(
-        listenable: Listenable.merge([heroLevel, talentPicks, buffPicks]),
+        listenable: Listenable.merge([heroLevel, talentPicks, buffPicks, attributePoints]),
         builder: (context, _) {
           final level = heroLevel.value;
           // Talents and abilities set on each hero's page count here too.
-          final ta = talentPicks.of(a.key), tb = talentPicks.of(b.key);
-          final va = a.numbersAt(level, talents: ta, mods: buffPicks.modsFor(a, data, level, ta));
-          final vb = b.numbersAt(level, talents: tb, mods: buffPicks.modsFor(b, data, level, tb));
+          final ta = talentPicks.counted(a, level), tb = talentPicks.counted(b, level);
+          final va = a.numbersAt(level, talents: ta, mods: heroMods(a, data, level, ta));
+          final vb = b.numbersAt(level, talents: tb, mods: heroMods(b, data, level, tb));
           String counted(HeroData h, List<Talent> picked) {
             final n = buffPicks.activeCount(h, data, level);
             final names = [
               for (final t in picked)
-                if (t.heroLevel <= level && (t.bonus.isNotEmpty || talentImprovesBuff(t, h, data))) t.name,
+                if (buffPicks.talentCounts(t, h, data, level)) t.name,
               if (n > 0) '$n ${n == 1 ? 'ability' : 'abilities'}',
+              if (attributePoints.pointsFor(h.key, level) case final p when p > 0) '+${p * 2} all attributes',
             ];
             return names.isEmpty ? '' : '${h.name}: ${names.join(', ')}';
           }

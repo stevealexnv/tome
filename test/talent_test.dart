@@ -110,6 +110,65 @@ void main() {
     expect(picks.of('axe'), isEmpty);
   });
 
+  test('from 27 the other talents can be learned too; at 30 a hero has all', () {
+    final picks = TalentPicks();
+    final axe = data.heroes['axe']!;
+    List<Talent> tier(int t) => axe.talents.where((x) => x.level == t).toList();
+
+    // Below 27: picking the other one replaces.
+    picks.toggle('axe', tier(1)[0], level: 20);
+    picks.toggle('axe', tier(1)[1], level: 20);
+    expect(picks.of('axe'), [tier(1)[1]]);
+
+    // From 27: both of a tier can be picked.
+    for (final t in [tier(1)[0], tier(2)[0], tier(2)[1], tier(3)[0], tier(3)[1], tier(4)[0], tier(4)[1]]) {
+      picks.toggle('axe', t, level: 27);
+    }
+    expect(picks.of('axe'), hasLength(8));
+    // But the second ones count only with the skill points at 27, 28, 29, 30,
+    // lowest tier first.
+    expect(picks.counted(axe, 26), hasLength(4));
+    final at27 = picks.counted(axe, 27);
+    expect(at27, hasLength(5));
+    expect(at27, containsAll(tier(1))); // tier 1's second pick got the point
+    expect(picks.counted(axe, 28), hasLength(6));
+    expect(picks.counted(axe, 29), hasLength(7));
+    // At 30, all eight, picked or not.
+    picks.clear('axe');
+    expect(picks.counted(axe, 30), unorderedEquals(axe.talents));
+    expect(picks.counted(axe, 29), isEmpty);
+  });
+
+  test('attribute bonus: +2 all attributes per point, up to 7, from level 2', () {
+    expect(AttributePoints.maxAt(1), 0);
+    expect(AttributePoints.maxAt(5), 4);
+    expect(AttributePoints.maxAt(30), 7);
+    // By default the points left after maxing abilities (15 points).
+    expect([for (final l in [1, 15, 16, 18, 22, 30]) AttributePoints.defaultAt(l)], [0, 0, 1, 3, 7, 7]);
+
+    final points = AttributePoints();
+    points.set('axe', 6);
+    expect(points.pointsFor('axe', 5), 4); // never more than the level allows
+    expect(points.pointsFor('axe', 30), 6);
+    points.reset('axe');
+    expect(points.pointsFor('axe', 30), 7);
+
+    final axe = data.heroes['axe']!;
+    final plain = axe.numbersAt(30), withPoints = axe.numbersAt(30, mods: points.modsFor('axe', 30));
+    for (final attr in ['str', 'agi', 'int']) {
+      expect(withPoints['${attr}_bonus']! - plain['${attr}_bonus']!, 14, reason: attr);
+    }
+    expect(withPoints['health']! - plain['health']!, closeTo(14 * 20, 1e-9)); // 20 per Strength
+    expect(withPoints['damage_bonus']! - plain['damage_bonus']!, closeTo(14, 1e-9)); // Strength hero
+  });
+
+  test('at 30, all of a hero\'s stat talents add up', () {
+    final axe = data.heroes['axe']!;
+    final all = TalentPicks().counted(axe, 30);
+    final str15 = axe.talents.firstWhere((t) => t.name == '+15 Strength');
+    expect(axe.numbersAt(30, talents: all)['str_bonus'], closeTo(str15.bonus['str']!, 1e-9));
+  });
+
   testWidgets('clicking a stat talent changes the stats once the level is reached', (tester) async {
     tester.view.physicalSize = const Size(1400, 1600);
     tester.view.devicePixelRatio = 1;
@@ -125,13 +184,15 @@ void main() {
     await tester.pump();
 
     final axe = data.heroes['axe']!;
-    String health(List<Talent> t) => axe.statsAt(20, talents: t).first.value;
+    // Level 20 has 5 attribute points by default.
+    String health(List<Talent> t) =>
+        axe.statsAt(20, talents: t, mods: attributePoints.modsFor('axe', 20)).first.value;
     final str15 = axe.talents.firstWhere((t) => t.name == '+15 Strength');
     expect(find.text(health(const [])), findsOneWidget);
 
     await tester.tap(find.textContaining('+15 Strength'));
     await tester.pump();
     expect(find.text(health([str15])), findsOneWidget);
-    expect(find.text('STATS · WITH 1 TALENT'), findsOneWidget);
+    expect(find.text('STATS · WITH 1 TALENT AND 5 ATTRIBUTE POINTS'), findsOneWidget);
   });
 }

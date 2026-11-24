@@ -153,7 +153,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('buff:alchemist_chemical_rage')));
     await tester.pump();
     expect(find.text('1'), findsWidgets);
-    expect(find.text('STATS · WITH 1 ABILITY'), findsOneWidget);
+    // Level 18 also has 3 attribute points by default (18 - 15).
+    expect(find.text('STATS · WITH 1 ABILITY AND 3 ATTRIBUTE POINTS'), findsOneWidget);
   });
 
   group('talents worded differently from the data', () {

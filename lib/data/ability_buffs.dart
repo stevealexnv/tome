@@ -481,13 +481,16 @@ List<StatMod> buffMods(AbilityData a, AbilityBuff b,
 }
 
 /// Whether talent [t] changes what one of [hero]'s ability buffs gives.
-bool talentImprovesBuff(Talent t, HeroData hero, GameData data) {
+bool talentImprovesBuff(Talent t, HeroData hero, GameData data) => improvedBuff(t, hero, data) != null;
+
+/// The ability buff talent [t] improves, or null.
+AbilityBuff? improvedBuff(Talent t, HeroData hero, GameData data) {
   for (final key in hero.abilityKeys) {
     final b = abilityBuffByKey[key];
     final a = data.abilities[key];
     if (b == null || a == null) continue;
     final e = _talentEffect(t, a, b);
-    if (e.effects.isNotEmpty || e.extra.isNotEmpty || e.maxStacks) return true;
+    if (e.effects.isNotEmpty || e.extra.isNotEmpty || e.maxStacks) return b;
   }
-  return false;
+  return null;
 }
