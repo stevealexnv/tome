@@ -95,6 +95,7 @@ class AbilityData {
     this.behavior = const [],
     this.targetTeam,
     this.attribs = const [],
+    this.values = const {},
     this.isInnate = false,
     this.heroKey,
   });
@@ -112,6 +113,11 @@ class AbilityData {
   final List<String> behavior;
   final String? targetTeam;
   final List<LabelValue> attribs;
+
+  /// Every value by lowercase label without the colon ("base attack time"
+  /// -> ["1.2", "1.1", "1"]), including the internal ones [attribs] hides.
+  /// When a label repeats, the non-zero one wins. For ability buffs.
+  final Map<String, List<String>> values;
   final bool isInnate;
 
   /// Set by the repository for abilities that belong to a hero.
@@ -126,8 +132,16 @@ class AbilityData {
     if (name is! String || name.isEmpty) return null;
 
     final attribs = <LabelValue>[];
+    final values = <String, List<String>>{};
     for (final a in (j['attrib'] as List? ?? const [])) {
       if (a is! Map) continue;
+      final h = a['header'];
+      if (h is String && h.isNotEmpty) {
+        final label = h.replaceAll(':', '').trim().toLowerCase();
+        final v = asStringList(a['value']);
+        final zero = v.every((s) => num.tryParse(s.replaceAll('%', '')) == 0);
+        if (v.isNotEmpty && (!values.containsKey(label) || !zero)) values[label] = v;
+      }
       if (a['generated'] == true) continue; // internal values, mostly zeros
       final header = a['header'];
       final value = joinLevels(a['value']);
@@ -149,12 +163,60 @@ class AbilityData {
       behavior: asStringList(j['behavior']),
       targetTeam: asStringList(j['target_team']).join(', ').nullIfEmpty,
       attribs: attribs,
+      values: values,
       isInnate: j['is_innate'] == true,
     );
   }
 }
 
 // ------------------------------------------------------------------- Heroes
+
+/// How a [StatMod] changes a hero's stats.
+enum StatOp {
+  /// Adds [StatMod.value] to [StatMod.stat] (green, like a talent). Magic
+  /// resistance, evasion and status resistance stack multiplicatively.
+  add,
+
+  /// Movement speed +value%, after flat bonuses.
+  movePercent,
+
+  /// Green damage of value% of the white (base) damage.
+  baseDamagePercent,
+
+  /// Base attack time becomes value (the lowest wins).
+  setBat,
+
+  /// Attack range becomes value (the highest wins).
+  setAttackRange,
+
+  /// Health regen of value% of max health per second.
+  maxHealthRegenPercent,
+
+  /// Mana regen of value% of max mana per second.
+  maxManaRegenPercent,
+
+  /// Health regen of value% of Strength.
+  strengthRegenPercent,
+
+  /// Green Agility of value% of the Agility from levelling.
+  baseAgilityPercent,
+}
+
+/// One change to a hero's stats, from an ability buff (see ability_buffs.dart).
+class StatMod {
+  const StatMod(this.op, this.value, {this.stat = ''});
+  final StatOp op;
+  final num value;
+
+  /// For [StatOp.add]: health, health_regen, mana, mana_regen, armor,
+  /// damage, attack_speed, move_speed, attack_range, magic_resistance,
+  /// evasion, status_resistance, lifesteal, night_vision, bat, str, agi,
+  /// int.
+  final String stat;
+
+  @override
+  String toString() => 'StatMod($op, $stat, $value)';
+}
 
 class Talent {
   Talent(this.level, this.name) : bonus = talentBonus(name);
@@ -322,12 +384,14 @@ class HeroData {
   /// against Valve's level 1 numbers for every hero). Attack damage gets 1
   /// per point of the primary attribute, or 0.45 per point of each for
   /// Universal heroes (since 7.38).
-  List<LabelValue> statsAt(int level, {Iterable<Talent> talents = const []}) {
-    final v = numbersAt(level, talents: talents);
+  List<LabelValue> statsAt(int level, {Iterable<Talent> talents = const [], Iterable<StatMod> mods = const []}) {
+    final v = numbersAt(level, talents: talents, mods: mods);
     num n(String k) => v[k] ?? 0;
     String fmt(num v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
     // Regen: up to 2 decimals, no trailing zeros (0.95, 3.1, 4).
     String fmt1(num v) => v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+    // Percentages: up to 1 decimal (25%, 51.3%).
+    String pct(num v) => '${v.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '')}%';
 
     return [
       LabelValue('Health', '${n('health').round()} (+${fmt1(n('health_regen'))}/s)'),
@@ -344,13 +408,17 @@ class HeroData {
       LabelValue('Base attack time', fmt(n('bat'))),
       LabelValue('Attack point', fmt(n('attack_point'))),
       if (n('projectile_speed') > 0) LabelValue('Projectile speed', fmt(n('projectile_speed'))),
-      LabelValue('Move speed', fmt(n('move_speed'))),
+      LabelValue('Move speed', '${n('move_speed').round()}'),
       LabelValue(
         'Armor',
         (n('armor') - n('armor_bonus')).toStringAsFixed(1),
         bonus: n('armor_bonus') >= 0.05 ? '+${n('armor_bonus').toStringAsFixed(1)}' : null,
       ),
-      LabelValue('Magic resistance', '${fmt(n('magic_resistance'))}%'),
+      LabelValue('Magic resistance', pct(n('magic_resistance'))),
+      // Only when an ability gives them.
+      if (n('evasion') > 0) LabelValue('Evasion', pct(n('evasion'))),
+      if (n('status_resistance') > 0) LabelValue('Status resistance', pct(n('status_resistance'))),
+      if (n('lifesteal') > 0) LabelValue('Lifesteal', pct(n('lifesteal'))),
       LabelValue('Vision', '${fmt(n('day_vision'))} day / ${fmt(n('night_vision'))} night'),
       if (v.containsKey('turn_rate')) LabelValue('Turn rate', fmt(n('turn_rate'))),
     ];
@@ -361,32 +429,61 @@ class HeroData {
   /// bat, attack_range, attack_point, projectile_speed, move_speed, armor,
   /// magic_resistance, day_vision, night_vision, turn_rate, str, agi, int).
   /// For comparing heroes.
-  Map<String, num> numbersAt(int level, {Iterable<Talent> talents = const []}) {
+  Map<String, num> numbersAt(int level, {Iterable<Talent> talents = const [], Iterable<StatMod> mods = const []}) {
     num n(String k) => base[k] ?? 0;
-    // Stat talents picked and reached by [level] (10, 15, 20, 25).
+    // Flat bonuses: stat talents picked and reached by [level] (10, 15,
+    // 20, 25), and ability buffs ([mods] with StatOp.add).
     final bonus = <String, num>{};
+    void add(String k, num v) => bonus[k] = (bonus[k] ?? 0) + v;
     for (final t in talents) {
       if (t.heroLevel > level) continue;
-      t.bonus.forEach((k, v) => bonus[k] = (bonus[k] ?? 0) + v);
+      t.bonus.forEach(add);
+    }
+    num? setBat, setRange;
+    final pct = <StatOp, num>{};
+    final multiplicative = <String, List<num>>{}; // percentages that stack multiplicatively
+    for (final m in mods) {
+      switch (m.op) {
+        case StatOp.add when const {'magic_resistance', 'evasion', 'status_resistance'}.contains(m.stat):
+          multiplicative.putIfAbsent(m.stat, () => []).add(m.value);
+        case StatOp.add:
+          add(m.stat, m.value);
+        case StatOp.setBat:
+          setBat = setBat == null ? m.value : (m.value < setBat ? m.value : setBat);
+        case StatOp.setAttackRange:
+          setRange = setRange == null ? m.value : (m.value > setRange ? m.value : setRange);
+        default:
+          pct[m.op] = (pct[m.op] ?? 0) + m.value;
+      }
     }
     num b(String k) => bonus[k] ?? 0;
-    final str = attributeAt('str', level) + b('str') + b('all');
-    final agi = attributeAt('agi', level) + b('agi') + b('all');
-    final intel = attributeAt('int', level) + b('int') + b('all');
+    num p(StatOp op) => pct[op] ?? 0;
+    // Talents' magic resistance stacks multiplicatively too.
+    if (b('magic_resistance') != 0) multiplicative.putIfAbsent('magic_resistance', () => []).add(b('magic_resistance'));
+
+    final strBase = attributeAt('str', level), agiBase = attributeAt('agi', level), intBase = attributeAt('int', level);
+    final str = strBase + b('str') + b('all');
+    final agi = agiBase + b('agi') + b('all') + agiBase * p(StatOp.baseAgilityPercent) / 100;
+    final intel = intBase + b('int') + b('all');
     // Level 1 from Valve when there, else from the same formulas; then
     // what each attribute point gained since level 1 adds.
     final str1 = attributeAt('str', 1), agi1 = attributeAt('agi', 1), int1 = attributeAt('int', 1);
     num one(String k, num computed) => levelOne[k] ?? computed;
     final health = one('health', n('base_health') + 20 * str1) + 20 * (str - str1) + b('health');
-    final healthRegen =
-        one('health_regen', n('base_health_regen') + 0.1 * str1) + 0.1 * (str - str1) + b('health_regen');
     final mana = one('mana', n('base_mana') + 12 * int1) + 12 * (intel - int1) + b('mana');
-    final manaRegen = one('mana_regen', n('base_mana_regen') + 0.05 * int1) + 0.05 * (intel - int1) + b('mana_regen');
+    final healthRegen = one('health_regen', n('base_health_regen') + 0.1 * str1) +
+        0.1 * (str - str1) +
+        b('health_regen') +
+        health * p(StatOp.maxHealthRegenPercent) / 100 +
+        str * p(StatOp.strengthRegenPercent) / 100;
+    final manaRegen = one('mana_regen', n('base_mana_regen') + 0.05 * int1) +
+        0.05 * (intel - int1) +
+        b('mana_regen') +
+        mana * p(StatOp.maxManaRegenPercent) / 100;
     final armor = one('armor', n('base_armor') + agi1 / 6) + (agi - agi1) / 6 + b('armor');
     // The game splits damage, armor and attributes into a white base and a
     // green bonus: base is from levelling (and "Base Damage" talents),
-    // bonus from talents, including what bonus attributes add.
-    final strBase = attributeAt('str', level), agiBase = attributeAt('agi', level), intBase = attributeAt('int', level);
+    // bonus from talents and abilities, including what bonus attributes add.
     num attrDamage(num s, num a, num i) => switch (primaryAttr) {
           'str' => s,
           'agi' => a,
@@ -394,14 +491,28 @@ class HeroData {
           _ => 0.45 * (s + a + i),
         };
     final damageBase = attrDamage(strBase, agiBase, intBase) + b('base_damage');
-    final damageGreen = attrDamage(str, agi, intel) - attrDamage(strBase, agiBase, intBase) + b('damage');
+    // Percent-of-base-damage buffs (God's Strength) use the average white damage.
+    final whiteAverage = (n('base_attack_min') + n('base_attack_max')) / 2 + damageBase;
+    final damageGreen = attrDamage(str, agi, intel) -
+        attrDamage(strBase, agiBase, intBase) +
+        b('damage') +
+        whiteAverage * p(StatOp.baseDamagePercent) / 100;
     final damageBonus = damageBase + damageGreen;
     final armorGreen = (agi - agiBase) / 6 + b('armor');
     // dotaconstants' "base_attack_time" is the base attack speed.
     final attackSpeed = n('base_attack_time') + agi + b('attack_speed');
-    final bat = n('attack_rate');
-    // Magic resistance stacks multiplicatively.
-    final magicRes = 100 - (100 - n('base_mr')) * (100 - b('magic_resistance')) / 100;
+    // Set by an ability (Chemical Rage), then lowered by talents.
+    final bat = (setBat ?? n('attack_rate')) + b('bat');
+    num stack(num base, List<num>? extra) {
+      var remaining = 100 - base;
+      for (final e in extra ?? const <num>[]) {
+        remaining *= (100 - e) / 100;
+      }
+      return 100 - remaining;
+    }
+
+    // Movement speed: flat first, then percentages; the game caps it at 550.
+    final moveSpeed = ((n('move_speed') + b('move_speed')) * (1 + p(StatOp.movePercent) / 100)).clamp(0, 550);
 
     return {
       'str': str,
@@ -422,14 +533,17 @@ class HeroData {
       'attack_speed': attackSpeed,
       if (bat > 0) 'attacks_per_second': attackSpeed / 100 / bat,
       'bat': bat,
-      'attack_range': n('attack_range') + b('attack_range'),
+      'attack_range': (setRange ?? n('attack_range')) + b('attack_range'),
       'attack_point': n('attack_point'),
       'projectile_speed': n('projectile_speed'),
-      'move_speed': n('move_speed') + b('move_speed'),
+      'move_speed': moveSpeed,
       'armor': armor,
-      'magic_resistance': magicRes,
+      'magic_resistance': stack(n('base_mr'), multiplicative['magic_resistance']),
+      'evasion': stack(0, multiplicative['evasion']),
+      'status_resistance': stack(0, multiplicative['status_resistance']),
+      'lifesteal': b('lifesteal'),
       'day_vision': n('day_vision'),
-      'night_vision': n('night_vision'),
+      'night_vision': n('night_vision') + b('night_vision'),
       if (base['turn_rate'] != null) 'turn_rate': n('turn_rate'),
     };
   }

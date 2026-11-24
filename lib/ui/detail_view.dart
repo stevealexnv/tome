@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/ability_buffs.dart';
 import '../data/mechanics.dart';
 import '../data/models.dart';
 import '../voice/voice_player.dart';
@@ -151,11 +152,12 @@ class _HeroDetail extends StatelessWidget {
       // Attributes and stats at the level picked on the slider, with the
       // talents picked below.
       ListenableBuilder(
-        listenable: Listenable.merge([heroLevel, talentPicks]),
+        listenable: Listenable.merge([heroLevel, talentPicks, buffPicks]),
         builder: (context, _) {
           final level = heroLevel.value;
           final picked = talentPicks.of(hero.key);
-          final numbers = hero.numbersAt(level, talents: picked);
+          final mods = buffPicks.modsFor(hero, data, level, picked);
+          final numbers = hero.numbersAt(level, talents: picked, mods: mods);
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: 14),
           LevelSlider(level),
@@ -190,9 +192,9 @@ class _HeroDetail extends StatelessWidget {
                 ),
               ),
           ]),
-          SectionTitle(_withTalents('Stats', hero, picked, level)),
+          SectionTitle(_withExtras(hero, data, picked, level)),
           Builder(builder: (context) {
-            final stats = hero.statsAt(level, talents: picked);
+            final stats = hero.statsAt(level, talents: picked, mods: mods);
             return StatGrid(
               [for (final s in stats) (s.label, s.value)],
               bonuses: {for (final s in stats) if (s.bonus != null) s.label: s.bonus!},
@@ -200,7 +202,11 @@ class _HeroDetail extends StatelessWidget {
           }),
           if (hero.talents.isNotEmpty) ...[
             const SectionTitle('Talents'),
-            _TalentTree(hero: hero, level: level, picked: picked),
+            _TalentTree(hero: hero, data: data, level: level, picked: picked),
+          ],
+          if (hero.abilityKeys.any(abilityBuffByKey.containsKey)) ...[
+            const SectionTitle('Ability effects on stats'),
+            _BuffList(hero: hero, data: data, level: level),
           ],
         ]);
         },
@@ -225,10 +231,226 @@ class _HeroDetail extends StatelessWidget {
   }
 }
 
-/// "Stats" plus how many picked talents are counted, if any.
-String _withTalents(String title, HeroData hero, List<Talent> picked, int level) {
-  final counted = picked.where((t) => t.heroLevel <= level && t.bonus.isNotEmpty).length;
-  return counted == 0 ? title : '$title · with $counted talent${counted == 1 ? '' : 's'}';
+/// "Stats" plus how many picked talents and switched-on abilities are
+/// counted, if any.
+String _withExtras(HeroData hero, GameData data, List<Talent> picked, int level) {
+  final talents =
+      picked.where((t) => t.heroLevel <= level && (t.bonus.isNotEmpty || talentImprovesBuff(t, hero, data))).length;
+  final abilities = buffPicks.activeCount(hero, data, level);
+  String n(int count, String what) => '$count $what${count == 1 ? '' : 's'}';
+  final parts = [if (talents > 0) n(talents, 'talent'), if (abilities > 0) n(abilities, 'ability')];
+  return parts.isEmpty ? 'Stats' : 'Stats · with ${parts.join(' and ')}'.replaceAll('abilitys', 'abilities');
+}
+
+/// One hero's setting for one of its ability buffs. Null fields: the
+/// default (passives on, the highest level the hero can have, max stacks).
+class BuffSetting {
+  bool? on;
+  int? level;
+  int? stacks;
+}
+
+/// Which ability buffs are on, at which level and stacks, per hero.
+/// Shared by the hero page and comparisons; kept while Tome runs.
+class BuffPicks extends ChangeNotifier {
+  final _settings = <String, Map<String, BuffSetting>>{};
+
+  BuffSetting _get(String hero, String ability) =>
+      _settings.putIfAbsent(hero, () => {}).putIfAbsent(ability, BuffSetting.new);
+
+  bool isOn(String hero, AbilityBuff b) => _settings[hero]?[b.ability]?.on ?? b.kind == BuffKind.passive;
+
+  void setOn(String hero, AbilityBuff b, bool on) {
+    _get(hero, b.ability).on = on;
+    notifyListeners();
+  }
+
+  /// The ability level used: the one picked, or the highest possible at
+  /// [heroLevel] (and never above it).
+  int levelFor(String hero, AbilityData a, AbilityBuff b, int heroLevel, {required bool ultimate}) {
+    final max = maxBuffLevel(a, b, heroLevel, ultimate: ultimate);
+    final picked = _settings[hero]?[b.ability]?.level;
+    return picked == null ? max : picked.clamp(0, max);
+  }
+
+  void setLevel(String hero, AbilityBuff b, int level) {
+    _get(hero, b.ability).level = level;
+    notifyListeners();
+  }
+
+  /// Stacks used: the ones entered, or the most the data (and picked
+  /// talents) allow.
+  int stacksFor(String hero, AbilityData a, AbilityBuff b, int level,
+      {Iterable<Talent> talents = const [], int heroLevel = 30}) {
+    final max = buffMaxStacks(a, b, level, talents: talents, heroLevel: heroLevel) ?? 0;
+    final picked = _settings[hero]?[b.ability]?.stacks;
+    return (picked ?? max).clamp(0, max);
+  }
+
+  void setStacks(String hero, AbilityBuff b, int stacks) {
+    _get(hero, b.ability).stacks = stacks;
+    notifyListeners();
+  }
+
+  void clear(String hero) {
+    if (_settings.remove(hero) != null) notifyListeners();
+  }
+
+  /// [hero]'s switched-on buffs that can be learned at [heroLevel].
+  Iterable<(AbilityData, AbilityBuff, int)> _active(HeroData hero, GameData data, int heroLevel) sync* {
+    for (final key in hero.abilityKeys) {
+      final b = abilityBuffByKey[key];
+      final a = data.abilities[key];
+      if (b == null || a == null || !isOn(hero.key, b)) continue;
+      final level = levelFor(hero.key, a, b, heroLevel, ultimate: isUltimate(hero, key, data));
+      if (level > 0) yield (a, b, level);
+    }
+  }
+
+  int activeCount(HeroData hero, GameData data, int heroLevel) => _active(hero, data, heroLevel).length;
+
+  /// The stat changes of [hero]'s switched-on buffs, with the [talents]
+  /// that improve them.
+  List<StatMod> modsFor(HeroData hero, GameData data, int heroLevel, List<Talent> talents) => [
+        for (final (a, b, level) in _active(hero, data, heroLevel))
+          ...buffMods(a, b,
+              level: level,
+              stacks: stacksFor(hero.key, a, b, level, talents: talents, heroLevel: heroLevel),
+              talents: talents,
+              heroLevel: heroLevel),
+      ];
+}
+
+final buffPicks = BuffPicks();
+
+/// The hero's abilities that change stats: on/off, level, and stacks.
+class _BuffList extends StatelessWidget {
+  const _BuffList({required this.hero, required this.data, required this.level});
+  final HeroData hero;
+  final GameData data;
+  final int level;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final rows = <Widget>[];
+    for (final key in hero.abilityKeys) {
+      final b = abilityBuffByKey[key];
+      final a = data.abilities[key];
+      if (b == null || a == null) continue;
+      final ultimate = isUltimate(hero, key, data);
+      final max = maxBuffLevel(a, b, level, ultimate: ultimate);
+      final on = buffPicks.isOn(hero.key, b);
+      final abilityLevel = buffPicks.levelFor(hero.key, a, b, level, ultimate: ultimate);
+      final kind = switch (b.kind) {
+        BuffKind.passive => 'Passive',
+        BuffKind.active => 'When cast',
+        BuffKind.condition => b.condition!,
+        BuffKind.stacks => 'Per stack',
+      };
+      // Levels a hero can learn (Elder Dragon Form's 4th comes from
+      // Aghanim's Scepter).
+      final levels = buffLevels(a, b).clamp(1, ultimate ? 3 : 4);
+      rows.add(Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          Checkbox(
+            key: ValueKey('buff:${b.ability}'),
+            value: on && max > 0,
+            onChanged: max == 0 ? null : (v) => buffPicks.setOn(hero.key, b, v ?? false),
+          ),
+          GameImage(a.img, width: 26, height: 26, radius: 4),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(a.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              Text(max == 0 ? 'Learnable from level 6' : kind, style: t.bodySmall),
+            ]),
+          ),
+          if (b.kind == BuffKind.stacks && max > 0) ...[
+            _Stepper(
+              value: buffPicks.stacksFor(hero.key, a, b, abilityLevel,
+                  talents: talentPicks.of(hero.key), heroLevel: level),
+              max: buffMaxStacks(a, b, abilityLevel, talents: talentPicks.of(hero.key), heroLevel: level) ?? 0,
+              label: 'stacks',
+              onChanged: (v) {
+                buffPicks.setStacks(hero.key, b, v);
+                if (!on) buffPicks.setOn(hero.key, b, true);
+              },
+            ),
+            const SizedBox(width: 12),
+          ],
+          // Ability level, when it has more than one.
+          if (levels > 1)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              for (var l = 1; l <= levels; l++)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Tooltip(
+                    message: l <= max ? 'Level $l' : 'Not learnable at hero level $level',
+                    waitDuration: const Duration(milliseconds: 500),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(4),
+                      onTap: l <= max ? () => buffPicks.setLevel(hero.key, b, l) : null,
+                      child: Container(
+                        width: 24,
+                        height: 22,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: l == abilityLevel && max > 0 ? TomeColors.mana.withValues(alpha: 0.25) : null,
+                          border: Border.all(color: l <= max ? TomeColors.border : Colors.transparent),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text('$l',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: l <= max ? TomeColors.text : TomeColors.textMuted.withValues(alpha: 0.5),
+                            )),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+        ]),
+      ));
+    }
+    return InfoCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ...rows,
+        const SizedBox(height: 6),
+        Text(
+          'Ticked abilities count in the stats above, at the level shown (the highest the hero can have, '
+          'or pick a lower one). Values come from the game data.',
+          style: t.bodySmall,
+        ),
+      ]),
+    );
+  }
+}
+
+/// "− 10 / 10 stacks +".
+class _Stepper extends StatelessWidget {
+  const _Stepper({required this.value, required this.max, required this.label, required this.onChanged});
+  final int value;
+  final int max;
+  final String label;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget button(IconData icon, int to, String tip) => IconButton(
+          tooltip: tip,
+          visualDensity: VisualDensity.compact,
+          iconSize: 16,
+          onPressed: to < 0 || to > max ? null : () => onChanged(to),
+          icon: Icon(icon),
+        );
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      button(Icons.remove, value - 1, 'Fewer'),
+      Text('$value / $max $label', style: const TextStyle(fontSize: 12.5)),
+      button(Icons.add, value + 1, 'More'),
+    ]);
+  }
 }
 
 /// Talents picked per hero: one per tier (10, 15, 20, 25). Shared by the
@@ -272,7 +494,7 @@ class LevelSlider extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Tooltip(
-      message: 'From levelling and the stat talents you pick; items and abilities are not counted',
+      message: 'From levelling, and the talents and abilities you set below; items are not counted',
       waitDuration: const Duration(milliseconds: 700),
       child: Row(children: [
         Text('LEVEL', style: t.labelSmall),
@@ -335,8 +557,9 @@ const _statMark = WidgetSpan(
 );
 
 class _TalentTree extends StatelessWidget {
-  const _TalentTree({required this.hero, required this.level, required this.picked});
+  const _TalentTree({required this.hero, required this.data, required this.level, required this.picked});
   final HeroData hero;
+  final GameData data;
   final int level;
   final List<Talent> picked;
 
@@ -353,9 +576,12 @@ class _TalentTree extends StatelessWidget {
       if (tl == null) return const Expanded(child: SizedBox());
       final isPicked = talentPicks.isPicked(hero.key, tl);
       final reached = tl.heroLevel <= level;
-      final counts = tl.bonus.isNotEmpty;
+      // Stat talents, and talents that improve a ticked ability below.
+      final improvesBuff = tl.bonus.isEmpty && talentImprovesBuff(tl, hero, data);
+      final counts = tl.bonus.isNotEmpty || improvesBuff;
       final tip = switch ((counts, isPicked, reached)) {
         (false, _, _) => 'Changes an ability: not counted in the stats above',
+        (true, true, true) when improvesBuff => 'Counted while its ability is ticked below',
         (true, true, true) => 'Counted in the stats above',
         (true, true, false) => 'Counted from level ${tl.heroLevel}: move the level slider up',
         (true, false, _) => 'Pick to add it to the stats above',

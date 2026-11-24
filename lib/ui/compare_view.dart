@@ -3,6 +3,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/ability_buffs.dart' show talentImprovesBuff;
 import '../data/models.dart';
 import '../search/search_index.dart' show normalize;
 import 'detail_view.dart';
@@ -13,7 +14,10 @@ import 'widgets.dart';
 /// (null: neither, like attack range).
 class _Row {
   const _Row(this.label, this.key,
-      {this.decimals = 0, this.higherIsBetter = true, this.floor = false, this.suffix = ''});
+      {this.decimals = 0, this.higherIsBetter = true, this.floor = false, this.suffix = '', this.onlyIfSet = false});
+
+  /// Hidden when both heroes have 0.
+  final bool onlyIfSet;
   final String label;
   final String key;
   final int decimals;
@@ -43,7 +47,11 @@ const _rows = [
   _Row('Mana', 'mana'),
   _Row('Mana regen', 'mana_regen', decimals: 2),
   _Row('Armor', 'armor', decimals: 1),
-  _Row('Magic resistance', 'magic_resistance', suffix: '%'),
+  _Row('Magic resistance', 'magic_resistance', suffix: '%', decimals: 1),
+  // Only when an ability gives one of them some.
+  _Row('Evasion', 'evasion', suffix: '%', decimals: 1, onlyIfSet: true),
+  _Row('Status resistance', 'status_resistance', suffix: '%', decimals: 1, onlyIfSet: true),
+  _Row('Lifesteal', 'lifesteal', suffix: '%', onlyIfSet: true),
   _Row('Attack damage (min)', 'damage_min', floor: true),
   _Row('Attack damage (max)', 'damage_max', floor: true),
   _Row('Attack speed', 'attack_speed'),
@@ -93,14 +101,20 @@ class HeroCompare extends StatelessWidget {
         divider: false,
       ),
       ListenableBuilder(
-        listenable: Listenable.merge([heroLevel, talentPicks]),
+        listenable: Listenable.merge([heroLevel, talentPicks, buffPicks]),
         builder: (context, _) {
           final level = heroLevel.value;
-          // Talents picked on each hero's page count here too.
+          // Talents and abilities set on each hero's page count here too.
           final ta = talentPicks.of(a.key), tb = talentPicks.of(b.key);
-          final va = a.numbersAt(level, talents: ta), vb = b.numbersAt(level, talents: tb);
+          final va = a.numbersAt(level, talents: ta, mods: buffPicks.modsFor(a, data, level, ta));
+          final vb = b.numbersAt(level, talents: tb, mods: buffPicks.modsFor(b, data, level, tb));
           String counted(HeroData h, List<Talent> picked) {
-            final names = [for (final t in picked) if (t.heroLevel <= level && t.bonus.isNotEmpty) t.name];
+            final n = buffPicks.activeCount(h, data, level);
+            final names = [
+              for (final t in picked)
+                if (t.heroLevel <= level && (t.bonus.isNotEmpty || talentImprovesBuff(t, h, data))) t.name,
+              if (n > 0) '$n ${n == 1 ? 'ability' : 'abilities'}',
+            ];
             return names.isEmpty ? '' : '${h.name}: ${names.join(', ')}';
           }
 
@@ -114,10 +128,12 @@ class HeroCompare extends StatelessWidget {
             if (talentNote.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: Text('With talents: $talentNote', style: t.bodySmall?.copyWith(color: TomeColors.gold)),
+                child: Text('Counting $talentNote', style: t.bodySmall?.copyWith(color: TomeColors.gold)),
               ),
             for (final r in _rows)
-              if (va.containsKey(r.key) || vb.containsKey(r.key)) _CompareRow(row: r, a: va[r.key], b: vb[r.key]),
+              if ((va.containsKey(r.key) || vb.containsKey(r.key)) &&
+                  !(r.onlyIfSet && (va[r.key] ?? 0) == 0 && (vb[r.key] ?? 0) == 0))
+                _CompareRow(row: r, a: va[r.key], b: vb[r.key]),
             const SectionTitle('Roles'),
             _TextRow('Primary attribute', a.primaryAttrName, b.primaryAttrName),
             _TextRow('Attack type', a.attackType, b.attackType),
@@ -127,7 +143,7 @@ class HeroCompare extends StatelessWidget {
               _TextRow(role, _level(a.roleLevels[role]), _level(b.roleLevels[role])),
             const SizedBox(height: 10),
             Text(
-                'From levelling and the stat talents picked on each hero\'s page; items and abilities are not counted.',
+                'From levelling, and the talents and abilities set on each hero\'s page; items are not counted.',
                 style: t.bodySmall),
           ]);
         },
