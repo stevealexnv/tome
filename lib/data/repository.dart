@@ -29,6 +29,14 @@ class DataStatus {
 /// Loads game data. Uses downloaded patch data when present, otherwise the
 /// copy bundled in assets/data. Updates come from the dotaconstants repo.
 class DataRepository {
+  /// [client] and [dataDir] are for tests.
+  DataRepository({http.Client? client, Future<Directory> Function()? dataDir})
+      : _client = client ?? http.Client(),
+        _dataDirOverride = dataDir;
+
+  final http.Client _client;
+  final Future<Directory> Function()? _dataDirOverride;
+
   static const _files = ['heroes', 'items', 'abilities', 'hero_abilities'];
 
   /// The patch list and the Aghanim's Scepter/Shard descriptions. Optional
@@ -44,6 +52,7 @@ class DataRepository {
   static const _checkEvery = Duration(hours: 24);
 
   Future<Directory> _dataDir() async {
+    if (_dataDirOverride != null) return _dataDirOverride();
     final base = await getApplicationSupportDirectory();
     return Directory('${base.path}${Platform.pathSeparator}data');
   }
@@ -98,8 +107,11 @@ class DataRepository {
     }
   }
 
-  /// Downloads fresh data at most once a day. Returns true when new data was
-  /// saved, so the caller can reload.
+  /// Checks for fresh data at most once a day. Each file is asked for with
+  /// the ETag of the copy Tome already has, and GitHub answers "304 Not
+  /// Modified" with no body when it hasn't changed, so a day without
+  /// changes costs a few tiny requests instead of the whole 9 MB. Returns
+  /// true when new data was saved, so the caller can reload.
   Future<bool> checkForUpdates({bool force = false}) async {
     try {
       final dir = await _dataDir();
@@ -112,21 +124,41 @@ class DataRepository {
         }
       }
 
-      final fresh = <String, String>{};
-      for (final f in [..._files, ..._optionalFiles]) {
-        final res = await http
-            .get(Uri.parse('$_remoteBase$f.json'))
-            .timeout(const Duration(seconds: 30));
-        if (res.statusCode != 200) return false;
-        final body = utf8.decode(res.bodyBytes);
-        jsonDecode(body); // throws if the file is broken
-        fresh[f] = body;
-      }
-
+      // The copy in use: downloaded files, else the bundled ones.
       final current = await _readDownloaded() ?? await _readBundled();
       for (final f in _optionalFiles) {
         current[f] = await _readOptional(f);
       }
+      final etagFile = File('${dir.path}${Platform.pathSeparator}etags.json');
+      final etags = <String, String>{};
+      try {
+        if (await etagFile.exists()) {
+          etags.addAll((jsonDecode(await etagFile.readAsString()) as Map).cast<String, String>());
+        }
+      } catch (_) {} // a broken file only means downloading everything once
+
+      final fresh = <String, String>{};
+      final newTags = <String, String>{};
+      for (final f in [..._files, ..._optionalFiles]) {
+        // Only ask "changed since?" for files saved on disk: the bundled
+        // copies have no ETag to compare.
+        final saved = await File('${dir.path}${Platform.pathSeparator}$f.json').exists();
+        final tag = saved ? etags[f] : null;
+        final res = await _client
+            .get(Uri.parse('$_remoteBase$f.json'), headers: {'If-None-Match': ?tag})
+            .timeout(const Duration(seconds: 30));
+        if (res.statusCode == 304 && tag != null) {
+          fresh[f] = current[f]!;
+          newTags[f] = tag;
+          continue;
+        }
+        if (res.statusCode != 200) return false;
+        final body = utf8.decode(res.bodyBytes);
+        jsonDecode(body); // throws if the file is broken
+        fresh[f] = body;
+        if (res.headers['etag'] case final etag?) newTags[f] = etag;
+      }
+
       final changed = fresh.keys.any((f) => current[f] != fresh[f]);
       final lastUpdate = File('${dir.path}${Platform.pathSeparator}last_update');
       if (changed) {
@@ -136,6 +168,13 @@ class DataRepository {
         }
         await lastUpdate.writeAsString(DateTime.now().toIso8601String());
       }
+      // The ETags of the copies now on disk. Unchanged downloads of the
+      // bundled data aren't saved, so their tags would be wrong to keep.
+      final onDisk = <String, String>{
+        for (final MapEntry(:key, :value) in newTags.entries)
+          if (changed || await File('${dir.path}${Platform.pathSeparator}$key.json').exists()) key: value,
+      };
+      await etagFile.writeAsString(jsonEncode(onDisk));
 
       // Stats and roles change with the data (a patch, a new hero), so they
       // are fetched whenever the saved copy is missing or older than the
@@ -148,7 +187,7 @@ class DataRepository {
       if (statsStale) {
         final heroes = jsonDecode(fresh['heroes']!) as Map<String, dynamic>;
         final ids = [for (final h in heroes.values) if (h is Map && h['id'] is num) (h['id'] as num).toInt()];
-        final stats = await fetchHeroStats(ids);
+        final stats = await fetchHeroStats(ids, client: _client);
         if (stats != null) {
           await statsFile.writeAsString(stats);
           statsUpdated = true;
