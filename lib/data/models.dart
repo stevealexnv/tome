@@ -92,6 +92,7 @@ class AbilityData {
     this.dispellable,
     this.cooldown,
     this.manaCost,
+    this.healthCost,
     this.behavior = const [],
     this.targetTeam,
     this.attribs = const [],
@@ -110,6 +111,10 @@ class AbilityData {
   final String? dispellable;
   final String? cooldown;
   final String? manaCost;
+
+  /// Health it costs: "75/100/125/150", "2% of max", "7%/s", or a note
+  /// ("same as damage dealt"). See [_healthCostOf].
+  final String? healthCost;
   final List<String> behavior;
   final String? targetTeam;
   final List<LabelValue> attribs;
@@ -127,12 +132,37 @@ class AbilityData {
   /// this ability.
   List<AghsUpgrade> aghs = const [];
 
+  /// Health costs the data has no value for: only the description says so.
+  static const _healthCostNotes = {
+    'centaur_double_edge': 'same as damage dealt',
+  };
+
+  /// The health an ability costs, from one of its values ("HEALTH COST",
+  /// "HP COST", "MAX HEALTH COST", "CURRENT HP SELF DAMAGE", "HP PER SECOND
+  /// COST/DAMAGE"), like "75/100/125/150", "2% of max" or "7%/s". Null for
+  /// other values and for zeros (Berserker's Blood's unused activation).
+  static String? _healthCostOf(Map a) {
+    final key = '${a['key']}'.toLowerCase();
+    if (!RegExp(r'health_?cost|hp_cost').hasMatch(key)) return null;
+    final v = asStringList(a['value']);
+    if (v.isEmpty || v.every((s) => num.tryParse(s.replaceAll('%', '')) == 0)) return null;
+    // Life Break's generated 0.32 is the tooltip's 32%; the tooltip wins.
+    final header = '${a['header'] ?? ''}'.toUpperCase();
+    var text = v.join('/');
+    if (header.contains('MAX')) text += ' of max';
+    if (header.contains('CURRENT')) text += ' of current';
+    if (key.contains('per_second') || header.contains('PER SECOND')) text += '/s';
+    return text;
+  }
+
   static AbilityData? fromJson(String key, Map<String, dynamic> j) {
     final name = j['dname'];
     if (name is! String || name.isEmpty) return null;
 
     final attribs = <LabelValue>[];
     final values = <String, List<String>>{};
+    String? healthCost;
+    var healthCostShown = false; // from a value the card shows, not a generated one
     for (final a in (j['attrib'] as List? ?? const [])) {
       if (a is! Map) continue;
       final h = a['header'];
@@ -141,6 +171,15 @@ class AbilityData {
         final v = asStringList(a['value']);
         final zero = v.every((s) => num.tryParse(s.replaceAll('%', '')) == 0);
         if (v.isNotEmpty && (!values.containsKey(label) || !zero)) values[label] = v;
+      }
+      final cost = _healthCostOf(a);
+      if (cost != null) {
+        final shown = a['generated'] != true;
+        if (healthCost == null || (shown && !healthCostShown)) {
+          healthCost = cost;
+          healthCostShown = shown;
+        }
+        continue; // a pill next to the mana cost, not a row
       }
       if (a['generated'] == true) continue; // internal values, mostly zeros
       final header = a['header'];
@@ -160,6 +199,7 @@ class AbilityData {
       dispellable: asStringList(j['dispellable']).join(', ').nullIfEmpty,
       cooldown: joinLevels(j['cd']),
       manaCost: joinLevels(j['mc']),
+      healthCost: healthCost ?? _healthCostNotes[key],
       behavior: asStringList(j['behavior']),
       targetTeam: asStringList(j['target_team']).join(', ').nullIfEmpty,
       attribs: attribs,

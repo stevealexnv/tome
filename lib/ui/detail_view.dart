@@ -926,6 +926,7 @@ class _AbilityCard extends StatelessWidget {
                       trailing: green(changeOf('cooldown'))),
                 if (a.manaCost != null)
                   Pill('Mana ${a.manaCost}', color: TomeColors.mana, trailing: green(changeOf('mana'))),
+                if (a.healthCost != null) Pill('Health ${a.healthCost}', color: TomeColors.strength),
               ]),
             ]),
           ),
