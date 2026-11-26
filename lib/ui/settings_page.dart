@@ -553,10 +553,12 @@ class _DataSectionState extends State<_DataSection> {
     setState(() {
       _checking = false;
       _status = after;
-      if (changed) {
+      if (changed && after.newerPatch != null) {
+        _result = 'Updated hero stats for ${after.newerPatch} from Valve.';
+      } else if (changed) {
         _result = after.patch == null ? 'Updated to the latest data.' : 'Updated to patch ${after.patch} data.';
       } else if (after.lastChecked != null && after.lastChecked != before) {
-        _result = 'Already up to date.';
+        _result = after.newerPatch == null ? 'Already up to date.' : 'No new data yet.';
       } else {
         _result = "Couldn't reach GitHub. Check your connection and try again.";
       }
@@ -582,6 +584,15 @@ class _DataSectionState extends State<_DataSection> {
                 style: t.bodySmall,
               ),
               Text('Last checked ${_formatDate(s?.lastChecked)}. Tome checks once a day.', style: t.bodySmall),
+              if (s?.newerPatch case final newer?) ...[
+                const SizedBox(height: 6),
+                Text(
+                  '$newer came out ${_formatDay(s!.newerPatchReleased)}. Hero stats come from Valve and are '
+                  'up to date; abilities and items come from dotaconstants, which hasn\'t been updated for '
+                  '$newer yet. Tome picks it up on its own when it is.',
+                  style: const TextStyle(fontSize: 12.5, color: TomeColors.gold),
+                ),
+              ],
             ]),
           ),
           const SizedBox(width: 16),
@@ -597,6 +608,13 @@ class _DataSectionState extends State<_DataSection> {
       ]),
     );
   }
+}
+
+String _formatDay(DateTime? d) {
+  if (d == null) return 'recently';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final local = d.toLocal();
+  return 'on ${local.day} ${months[local.month - 1]}';
 }
 
 String _formatDate(DateTime? d) {

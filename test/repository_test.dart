@@ -15,10 +15,16 @@ void main() {
   late Map<String, String> remote; // file -> body on "GitHub"
   late List<(String, String?)> asked; // (file, If-None-Match)
   late int bodies; // files actually sent
+  late DateTime valveReleased; // Valve's newest patch, "7.42a"
+  late DateTime? dataCommitted; // dotaconstants' last data commit
+  late int heroFeedRequests;
 
   String etagOf(String body) => '"${body.hashCode}"';
 
   setUp(() {
+    valveReleased = DateTime.utc(2026, 11, 25);
+    dataCommitted = DateTime.utc(2026, 11, 18);
+    heroFeedRequests = 0;
     dir = Directory.systemTemp.createTempSync('tome_repo_test');
     remote = {
       for (final f in ['heroes', 'items', 'abilities', 'hero_abilities', 'patch', 'aghs_desc'])
@@ -33,7 +39,33 @@ void main() {
         dataDir: () async => dir,
         client: MockClient((req) async {
           final path = req.url.path;
-          if (!path.contains('/build/')) return http.Response('', 404); // Valve's hero feed: not tested here
+          if (path.endsWith('/patchnoteslist')) {
+            return http.Response(
+                jsonEncode({
+                  'patches': [
+                    {'patch_number': '7.42', 'patch_timestamp': DateTime.utc(2026, 11, 18).millisecondsSinceEpoch ~/ 1000},
+                    {'patch_number': '7.42a', 'patch_timestamp': valveReleased.millisecondsSinceEpoch ~/ 1000},
+                  ],
+                }),
+                200);
+          }
+          if (path.endsWith('/commits')) {
+            final date = dataCommitted;
+            if (date == null) return http.Response('', 403); // GitHub's rate limit
+            return http.Response(
+                jsonEncode([
+                  {
+                    'commit': {
+                      'committer': {'date': date.toIso8601String()},
+                    },
+                  },
+                ]),
+                200);
+          }
+          if (path.endsWith('/herodata')) {
+            heroFeedRequests++;
+            return http.Response('', 404); // the stats themselves: hero_stats_test.dart
+          }
           final f = path.split('/').last.replaceAll('.json', '');
           final body = remote[f]!;
           final tag = req.headers['If-None-Match'];
@@ -77,6 +109,50 @@ void main() {
     expect(File('${dir.path}/abilities.json').readAsStringSync(), contains('new_ability'));
     // The others are still there, unchanged.
     expect(File('${dir.path}/patch.json').readAsStringSync(), contains('9.99'));
+  });
+
+  group("Valve's patch list", () {
+    // Saved hero stats, fetched before 7.42a came out.
+    void savedStats(DateTime fetched) {
+      final f = File('${dir.path}/hero_stats.json')..writeAsStringSync('{}');
+      f.setLastModifiedSync(fetched);
+    }
+
+    test('a patch newer than the data: shown, and hero stats fetched again', () async {
+      savedStats(DateTime.utc(2026, 11, 20));
+      expect(await repo().checkForUpdates(force: true), isFalse); // Valve's feed fails here
+      expect(heroFeedRequests, greaterThan(0));
+      final s = await repo().status();
+      expect(s.newerPatch, '7.42a');
+      expect(s.newerPatchReleased, valveReleased);
+    });
+
+    test('data updated after the patch: nothing shown, stats kept', () async {
+      dataCommitted = DateTime.utc(2026, 11, 27);
+      savedStats(DateTime.utc(2026, 11, 26));
+      await repo().checkForUpdates(force: true);
+      expect(heroFeedRequests, 0);
+      expect((await repo().status()).newerPatch, isNull);
+    });
+
+    test("without GitHub's date Tome doesn't guess", () async {
+      dataCommitted = null;
+      savedStats(DateTime.utc(2026, 11, 26));
+      await repo().checkForUpdates(force: true);
+      expect((await repo().status()).newerPatch, isNull);
+    });
+
+    test('the newest patch by date', () {
+      final p = latestValvePatch({
+        'patches': [
+          {'patch_number': '7.42a', 'patch_timestamp': 200},
+          {'patch_number': '7.42', 'patch_timestamp': 100},
+          {'patch_number': 'broken'},
+        ],
+      });
+      expect(p?.name, '7.42a');
+      expect(latestValvePatch({'success': false}), isNull);
+    });
   });
 
   test('once a day unless forced', () async {

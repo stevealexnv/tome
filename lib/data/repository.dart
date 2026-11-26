@@ -11,7 +11,14 @@ import 'models.dart';
 
 /// What the settings page shows about the game data.
 class DataStatus {
-  const DataStatus({required this.usingDownloaded, this.patch, this.lastUpdated, this.lastChecked});
+  const DataStatus({
+    required this.usingDownloaded,
+    this.patch,
+    this.lastUpdated,
+    this.lastChecked,
+    this.newerPatch,
+    this.newerPatchReleased,
+  });
 
   /// False while Tome still uses the copy bundled with the app.
   final bool usingDownloaded;
@@ -24,6 +31,57 @@ class DataStatus {
 
   /// When Tome last asked GitHub for new data.
   final DateTime? lastChecked;
+
+  /// A patch Valve has released since dotaconstants last changed its data,
+  /// like "7.42a": the data source hasn't caught up yet. Null when the data
+  /// is current or Tome couldn't tell.
+  final String? newerPatch;
+  final DateTime? newerPatchReleased;
+}
+
+/// What the last check learned about patches: Valve's newest patch and when
+/// dotaconstants last changed its data. Saved as patches.json.
+class PatchInfo {
+  const PatchInfo({required this.latest, required this.released, this.dataChanged});
+
+  final String latest;
+  final DateTime released;
+  final DateTime? dataChanged;
+
+  /// True when Valve released [latest] after the data last changed.
+  bool get dataBehind => dataChanged != null && released.isAfter(dataChanged!);
+
+  Map<String, dynamic> toJson() => {
+        'latest': latest,
+        'released': released.toUtc().toIso8601String(),
+        if (dataChanged != null) 'data_changed': dataChanged!.toUtc().toIso8601String(),
+      };
+
+  static PatchInfo? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final latest = j['latest'];
+    final released = DateTime.tryParse('${j['released']}');
+    if (latest is! String || released == null) return null;
+    return PatchInfo(
+      latest: latest,
+      released: released,
+      dataChanged: j['data_changed'] == null ? null : DateTime.tryParse('${j['data_changed']}'),
+    );
+  }
+}
+
+/// The newest patch in Valve's patch list
+/// (dota2.com/datafeed/patchnoteslist), which, unlike dotaconstants' list,
+/// has the letter patches. Null if the answer isn't what Tome expects.
+({String name, DateTime released})? latestValvePatch(Object? json) {
+  if (json is! Map || json['patches'] is! List) return null;
+  ({String name, DateTime released})? best;
+  for (final p in json['patches'] as List) {
+    if (p is! Map || p['patch_number'] is! String || p['patch_timestamp'] is! num) continue;
+    final t = DateTime.fromMillisecondsSinceEpoch((p['patch_timestamp'] as num).toInt() * 1000, isUtc: true);
+    if (best == null || t.isAfter(best.released)) best = (name: p['patch_number'] as String, released: t);
+  }
+  return best;
 }
 
 /// Loads game data. Uses downloaded patch data when present, otherwise the
@@ -50,6 +108,14 @@ class DataRepository {
   static const _remoteBase =
       'https://raw.githubusercontent.com/odota/dotaconstants/master/build/';
   static const _checkEvery = Duration(hours: 24);
+
+  /// Valve's patch list, with the letter patches (7.42a) dotaconstants'
+  /// patch.json leaves out.
+  static const _valvePatches = 'https://www.dota2.com/datafeed/patchnoteslist?language=english';
+
+  /// The newest dotaconstants commit that touched the data, for its date.
+  static const _sourceCommits =
+      'https://api.github.com/repos/odota/dotaconstants/commits?path=build&per_page=1';
 
   Future<Directory> _dataDir() async {
     if (_dataDirOverride != null) return _dataDirOverride();
@@ -124,6 +190,8 @@ class DataRepository {
         }
       }
 
+      final patches = await _checkPatches(dir);
+
       // The copy in use: downloaded files, else the bundled ones.
       final current = await _readDownloaded() ?? await _readBundled();
       for (final f in _optionalFiles) {
@@ -181,8 +249,13 @@ class DataRepository {
       // data: right after a change, and again the next day if Valve's feed
       // failed. If it fails, the older copy stays.
       final statsFile = File('${dir.path}${Platform.pathSeparator}$_heroStats.json');
-      final statsStale = !await statsFile.exists() ||
-          (await lastUpdate.exists() && (await statsFile.lastModified()).isBefore(await lastUpdate.lastModified()));
+      // Valve's feed has a new patch's numbers as soon as it's out, before
+      // dotaconstants catches up, so a patch released after the saved copy
+      // was fetched also refreshes it.
+      final statsTime = await statsFile.exists() ? await statsFile.lastModified() : null;
+      final statsStale = statsTime == null ||
+          (await lastUpdate.exists() && statsTime.isBefore(await lastUpdate.lastModified())) ||
+          (patches != null && statsTime.isBefore(patches.released));
       var statsUpdated = false;
       if (statsStale) {
         final heroes = jsonDecode(fresh['heroes']!) as Map<String, dynamic>;
@@ -200,6 +273,39 @@ class DataRepository {
     }
   }
 
+  /// Asks Valve for its newest patch and GitHub for when the data last
+  /// changed, and saves the answers in patches.json. Neither stops the data
+  /// check if it fails: without Valve's answer the saved one stays; without
+  /// the data's date Tome doesn't say the data is behind.
+  Future<PatchInfo?> _checkPatches(Directory dir) async {
+    final file = File('${dir.path}${Platform.pathSeparator}patches.json');
+    PatchInfo? saved;
+    try {
+      if (await file.exists()) saved = PatchInfo.fromJson(jsonDecode(await file.readAsString()));
+    } catch (_) {}
+
+    Future<Object?> getJson(String url) async {
+      try {
+        final res = await _client.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
+        return res.statusCode == 200 ? jsonDecode(utf8.decode(res.bodyBytes)) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final valve = latestValvePatch(await getJson(_valvePatches));
+    if (valve == null) return saved;
+    DateTime? dataChanged;
+    if (await getJson(_sourceCommits) case [{'commit': {'committer': {'date': final String date}}}, ...]) {
+      dataChanged = DateTime.tryParse(date);
+    }
+    final info = PatchInfo(latest: valve.name, released: valve.released, dataChanged: dataChanged);
+    try {
+      await file.writeAsString(jsonEncode(info.toJson()));
+    } catch (_) {}
+    return info;
+  }
+
   Future<DataStatus> status() async {
     try {
       final dir = await _dataDir();
@@ -214,7 +320,15 @@ class DataRepository {
           downloaded = false;
         }
       }
+      PatchInfo? patches;
+      try {
+        final f = File('${dir.path}${Platform.pathSeparator}patches.json');
+        if (await f.exists()) patches = PatchInfo.fromJson(jsonDecode(await f.readAsString()));
+      } catch (_) {}
+      final behind = patches != null && patches.dataBehind;
       return DataStatus(
+        newerPatch: behind ? patches.latest : null,
+        newerPatchReleased: behind ? patches.released : null,
         usingDownloaded: downloaded,
         patch: await patch(),
         lastUpdated: await stamp('last_update'),
