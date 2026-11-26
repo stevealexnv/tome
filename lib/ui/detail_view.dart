@@ -1061,6 +1061,7 @@ class _ItemDetail extends StatelessWidget {
               if (item.cooldown != null)
                 Pill('CD ${item.cooldown}', leading: const Icon(Icons.schedule, size: 13, color: TomeColors.textMuted)),
               if (item.manaCost != null) Pill('Mana ${item.manaCost}', color: TomeColors.mana),
+              if (item.healthCost != null) Pill('Health ${item.healthCost}', color: TomeColors.strength),
             ]),
           ]),
         ),

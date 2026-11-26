@@ -605,6 +605,7 @@ class ItemData {
     this.notes,
     this.cooldown,
     this.manaCost,
+    this.healthCost,
     this.effects = const [],
     this.bonuses = const [],
     this.components = const [],
@@ -619,6 +620,9 @@ class ItemData {
   final String? notes;
   final String? cooldown;
   final String? manaCost;
+
+  /// Health spent to use it (Blood Grenade, Soul Ring): the data's `hc`.
+  final String? healthCost;
   final List<ItemEffect> effects;
   final List<String> bonuses; // "+ 10 Strength"
   final List<String> components; // item keys
@@ -662,6 +666,7 @@ class ItemData {
 
     final cd = j['cd'];
     final mc = j['mc'];
+    final hc = j['hc'];
     return ItemData(
       key: key,
       name: name,
@@ -672,6 +677,7 @@ class ItemData {
       notes: (j['notes'] as String?)?.nullIfEmpty,
       cooldown: cd is num && cd > 0 ? '$cd' : null,
       manaCost: mc is num && mc > 0 ? '$mc' : null,
+      healthCost: hc is num && hc > 0 ? '$hc' : null,
       effects: effects,
       bonuses: bonuses,
       components: asStringList(j['components']),
