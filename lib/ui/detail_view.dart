@@ -5,6 +5,7 @@ import '../data/mechanics.dart';
 import '../data/models.dart';
 import '../voice/voice_player.dart';
 import 'compare_view.dart';
+import 'pro_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -24,6 +25,8 @@ void playVoiceFor(EntryRef ref) {
       VoicePlayer.instance.playAbility(ref.key);
     case EntryKind.item:
     case EntryKind.compare:
+    case EntryKind.pro:
+    case EntryKind.match:
       break;
   }
 }
@@ -53,6 +56,13 @@ class DetailView extends StatelessWidget {
           (final a?, final b?) => HeroCompare(a: a, b: b, data: data, onOpen: onOpen),
           _ => const _Missing(),
         },
+      EntryKind.pro => ProOverview(data: data, onOpen: onOpen, leagueId: int.tryParse(ref.key)),
+      EntryKind.match => MatchView(
+          key: ValueKey(ref.key),
+          matchId: int.tryParse(ref.key) ?? 0,
+          data: data,
+          onOpen: onOpen,
+        ),
     };
     return SingleChildScrollView(
       key: PageStorageKey('${ref.kind.name}:${ref.key}'),

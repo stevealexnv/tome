@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/pro_matches.dart';
 import '../search/search_index.dart';
 import 'detail_view.dart';
 import 'theme.dart';
@@ -69,9 +70,18 @@ class TomeHomeState extends State<TomeHome> {
       ..addAll(stack);
   }
 
-  List<SearchEntry> _queryResults(String q) => q.trim().isEmpty
-      ? _browseList()
-      : widget.index.search(q).map((r) => r.entry).toList();
+  List<SearchEntry> _queryResults(String q) {
+    if (q.trim().isEmpty) return _browseList();
+    final results = widget.index.search(q);
+    // Tournament names from the last pro matches load.
+    final leagues = ProFeed.instance.current?.leagues ?? const [];
+    final tournaments = SearchIndex.searchTournaments(q, [
+      for (final l in leagues) (id: l.id, name: l.name, games: l.gameCount),
+    ]);
+    if (tournaments.isEmpty) return [for (final r in results) r.entry];
+    final all = [...results, ...tournaments]..sort((a, b) => b.score.compareTo(a.score));
+    return [for (final r in all) r.entry];
+  }
 
   @override
   void dispose() {
@@ -110,7 +120,7 @@ class TomeHomeState extends State<TomeHome> {
   List<SearchEntry> _browseList() {
     final heroes = widget.index.entries.where((e) => e.ref.kind == EntryKind.hero).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
-    return heroes;
+    return [SearchIndex.proMatchesEntry, ...heroes];
   }
 
   void _runQuery(String q) {
@@ -349,6 +359,7 @@ class _ResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isItem = entry.ref.kind == EntryKind.item;
+    final isPro = entry.ref.kind == EntryKind.pro || entry.ref.kind == EntryKind.match;
     return Material(
       color: selected ? TomeColors.surfaceHigh : Colors.transparent,
       child: InkWell(
@@ -359,7 +370,15 @@ class _ResultRow extends StatelessWidget {
             border: Border(left: BorderSide(color: selected ? TomeColors.accent : Colors.transparent, width: 3)),
           ),
           child: Row(children: [
-            GameImage(entry.icon, width: isItem ? 44 : 32, height: 32, radius: 5),
+            if (isPro)
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(color: TomeColors.surfaceHigh, borderRadius: BorderRadius.circular(5)),
+                child: const Icon(Icons.emoji_events_outlined, size: 18, color: TomeColors.gold),
+              )
+            else
+              GameImage(entry.icon, width: isItem ? 44 : 32, height: 32, radius: 5),
             SizedBox(width: isItem ? 10 : 22),
             Expanded(
               child: Column(
@@ -405,6 +424,8 @@ class _DetailPage extends StatelessWidget {
       EntryKind.item => data.items[ref.key]?.name,
       EntryKind.ability => data.abilities[ref.key]?.name,
       EntryKind.compare => 'Compare heroes',
+      EntryKind.pro => 'Pro matches',
+      EntryKind.match => 'Match',
     };
     // Narrow layout: Esc goes back, like it does in the wide detail pane.
     return CallbackShortcuts(

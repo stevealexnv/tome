@@ -173,8 +173,37 @@ class SearchIndex {
       ));
     }
 
+    entries.add(proMatchesEntry);
     return SearchIndex(entries);
   }
+
+  /// The pro matches page: first on the home list, and found by these words.
+  static final proMatchesEntry = SearchEntry(
+    ref: const EntryRef(EntryKind.pro, ''),
+    name: 'Pro matches',
+    subtitle: 'Tournaments · live games and results',
+    icon: null,
+    aliases: const ['tournaments', 'tournament', 'matches', 'pro', 'esports', 'live games', 'results', 'leagues'],
+  );
+
+  /// Tournaments from the pro matches page that [query] clearly names
+  /// ("blast", "dreamleague"). They change, so they aren't in the index.
+  static List<SearchResult> searchTournaments(String query, Iterable<({int id, String name, int games})> leagues) {
+    final q = normalize(query);
+    if (q.isEmpty) return const [];
+    return [
+      for (final l in leagues)
+        if (_bestScore(_tournament(l), q) case final s when s >= 600) SearchResult(_tournament(l), s),
+    ]..sort((a, b) => b.score.compareTo(a.score));
+  }
+
+  static SearchEntry _tournament(({int id, String name, int games}) l) => SearchEntry(
+        ref: EntryRef(EntryKind.pro, '${l.id}'),
+        name: l.name,
+        subtitle: 'Tournament · ${l.games} recent games',
+        icon: null,
+        aliases: const [],
+      );
 
   List<SearchResult> search(String query, {int limit = 50}) {
     final q = normalize(query);

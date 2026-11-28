@@ -2,8 +2,10 @@
 // Pure Dart (no Flutter imports) so it can run in a background isolate
 // and in plain unit tests.
 
-/// What a page shows: a hero, item or ability, or two heroes compared.
-enum EntryKind { hero, item, ability, compare }
+/// What a page shows: a hero, item or ability, two heroes compared, pro
+/// matches (key: '' for all tournaments, or one league's id) or one pro
+/// match (key: its match id).
+enum EntryKind { hero, item, ability, compare, pro, match }
 
 /// Identifies one hero, item or ability by its dotaconstants key, or two
 /// heroes to compare ("axe|sven", see [EntryRef.compare]).
@@ -640,6 +642,7 @@ class ItemData {
     required this.name,
     required this.cost,
     required this.quality,
+    this.id = 0,
     this.img,
     this.lore,
     this.notes,
@@ -655,6 +658,9 @@ class ItemData {
   final String name;
   final int cost;
   final String? quality;
+
+  /// The game's item number, as match data names items (item_0: 1 = Blink Dagger).
+  final int id;
   final String? img;
   final String? lore;
   final String? notes;
@@ -712,6 +718,7 @@ class ItemData {
       name: name,
       cost: (j['cost'] as num?)?.toInt() ?? 0,
       quality: j['qual'] as String?,
+      id: (j['id'] as num?)?.toInt() ?? 0,
       img: cdnUrl(j['img'] as String?),
       lore: (j['lore'] as String?)?.nullIfEmpty,
       notes: (j['notes'] as String?)?.nullIfEmpty,
@@ -759,6 +766,13 @@ class GameData {
 
   /// The game patch this data is for, like "7.42". Null if unknown.
   final String? patch;
+
+  /// Heroes and items by the numbers match data uses.
+  late final Map<int, HeroData> heroesById = {for (final h in heroes.values) h.id: h};
+  late final Map<int, ItemData> itemsById = {
+    for (final i in items.values)
+      if (i.id > 0) i.id: i,
+  };
 
   /// Every image URL the UI can show, for prefetching.
   Iterable<String> get imageUrls => <String?>[
