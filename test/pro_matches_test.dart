@@ -237,7 +237,7 @@ void main() {
       await show(tester, const EntryRef(EntryKind.pro, ''), onOpen: opened.add);
       expect(find.text('LIVE'), findsOneWidget);
       expect(find.text('Tundra'), findsOneWidget);
-      expect(find.text('Tundra +4.2k'), findsOneWidget);
+      expect(find.text('Tundra +4.2k gold'), findsOneWidget);
       expect(find.text('BLAST SLAM IX'), findsWidgets);
       expect(find.text('  2 – 1  '), findsOneWidget);
       expect(find.text('DreamLeague Division 2'), findsOneWidget);
@@ -245,6 +245,14 @@ void main() {
       await tester.tap(find.textContaining('Game 3: 1win'));
       expect(opened.single, const EntryRef(EntryKind.match, '3'));
       await tester.pumpWidget(const SizedBox()); // stop the refresh timer
+    });
+
+    testWidgets("a Dire lead under 1000: the leader's name and +481, not +-481", (tester) async {
+      _live.first['radiant_lead'] = -481;
+      addTearDown(() => _live.first['radiant_lead'] = 4200);
+      await show(tester, const EntryRef(EntryKind.pro, ''));
+      expect(find.text('Falcons +481 gold'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('one tournament', (tester) async {

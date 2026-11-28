@@ -29,7 +29,7 @@ String clock(Duration d) {
   return d.inHours > 0 ? '${d.inHours}:$m:$s' : '${d.inMinutes}:$s';
 }
 
-/// "13.6k".
+/// "13.6k", "481".
 String _k(int n) => n.abs() >= 1000 ? '${(n / 1000).toStringAsFixed(1)}k' : '$n';
 
 /// Loads [ProFeed.instance] and refreshes it every minute while shown.
@@ -252,7 +252,7 @@ class _LiveCard extends StatelessWidget {
           _HeroRow(ids: g.radiantHeroes, data: data, onOpen: onOpen),
           Expanded(
             child: Text(
-              lead == 0 ? 'Even' : '${lead > 0 ? g.radiant : g.dire} +${_k(lead)}',
+              lead == 0 ? 'Even' : '${lead > 0 ? g.radiant : g.dire} +${_k(lead.abs())} gold',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: lead >= 0 ? _radiant : _dire, fontWeight: FontWeight.w600),
             ),
