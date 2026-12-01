@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import '../search/search_index.dart' show normalize;
 import 'detail_view.dart';
+import 'item_slots.dart' show itemPicks;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -100,7 +101,7 @@ class HeroCompare extends StatelessWidget {
         divider: false,
       ),
       ListenableBuilder(
-        listenable: Listenable.merge([heroLevel, talentPicks, buffPicks, attributePoints]),
+        listenable: Listenable.merge([heroLevel, talentPicks, buffPicks, attributePoints, itemPicks]),
         builder: (context, _) {
           final level = heroLevel.value;
           // Talents and abilities set on each hero's page count here too.
@@ -114,6 +115,7 @@ class HeroCompare extends StatelessWidget {
                 if (buffPicks.talentCounts(t, h, data, level)) t.name,
               if (n > 0) '$n ${n == 1 ? 'ability' : 'abilities'}',
               if (attributePoints.pointsFor(h.key, level) case final p when p > 0) '+${p * 2} all attributes',
+              for (final i in itemPicks.itemsOf(h.key, data)) i.name,
             ];
             return names.isEmpty ? '' : '${h.name}: ${names.join(', ')}';
           }

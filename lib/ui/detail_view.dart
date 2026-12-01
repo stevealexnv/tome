@@ -5,6 +5,7 @@ import '../data/mechanics.dart';
 import '../data/models.dart';
 import '../voice/voice_player.dart';
 import 'compare_view.dart';
+import 'item_slots.dart';
 import 'pro_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -164,7 +165,7 @@ class _HeroDetail extends StatelessWidget {
       // Attributes and stats at the level picked on the slider, with the
       // talents picked below.
       ListenableBuilder(
-        listenable: Listenable.merge([heroLevel, talentPicks, buffPicks, attributePoints]),
+        listenable: Listenable.merge([heroLevel, talentPicks, buffPicks, attributePoints, itemPicks]),
         builder: (context, _) {
           final level = heroLevel.value;
           // The talents the hero has at this level (all of them at 30).
@@ -175,6 +176,8 @@ class _HeroDetail extends StatelessWidget {
           const SizedBox(height: 14),
           LevelSlider(level),
           _AttributePointsRow(hero: hero, level: level),
+          const SectionTitle('Items'),
+          ItemSlots(hero: hero, data: data, onOpen: onOpen),
           const SectionTitle('Attributes'),
           Row(children: [
             for (final (attr, label) in const [('str', 'STR'), ('agi', 'AGI'), ('int', 'INT')])
@@ -262,11 +265,13 @@ String _withExtras(HeroData hero, GameData data, List<Talent> picked, int level)
       picked.where((t) => buffPicks.talentCounts(t, hero, data, level)).length;
   final abilities = buffPicks.activeCount(hero, data, level);
   final points = attributePoints.pointsFor(hero.key, level);
+  final items = itemPicks.itemsOf(hero.key, data).length;
   String n(int count, String what) => '$count $what${count == 1 ? '' : 's'}';
   final parts = [
     if (talents > 0) n(talents, 'talent'),
     if (abilities > 0) n(abilities, 'ability'),
     if (points > 0) n(points, 'attribute point'),
+    if (items > 0) n(items, 'item'),
   ];
   return parts.isEmpty ? 'Stats' : 'Stats · with ${parts.join(' and ')}'.replaceAll('abilitys', 'abilities');
 }
@@ -402,10 +407,11 @@ class AttributePoints extends ChangeNotifier {
 final attributePoints = AttributePoints();
 
 /// Everything set for [hero] at [level] that changes its stats besides
-/// talents: ability buffs and attribute points.
+/// talents: ability buffs, attribute points and items.
 List<StatMod> heroMods(HeroData hero, GameData data, int level, List<Talent> talents) => [
       ...buffPicks.modsFor(hero, data, level, talents),
       ...attributePoints.modsFor(hero.key, level),
+      ...itemPicks.modsFor(hero, data),
     ];
 
 /// The hero's abilities that change stats: on/off, level, and stacks.

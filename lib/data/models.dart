@@ -629,6 +629,56 @@ class HeroData {
 
 // -------------------------------------------------------------------- Items
 
+/// One of an item's bonus lines ("+ {value} Strength" = 10), for counting
+/// it in a hero's stats (item_bonuses.dart).
+class ItemBonus {
+  const ItemBonus(this.label, this.values, {this.minus = false, this.percent = false, this.text = ''});
+
+  /// Lowercase, without the value, sign and "%": "strength", "movement
+  /// speed", "attack range (melee only)", "secondary stats".
+  final String label;
+
+  /// One per item level; most items have one.
+  final List<num> values;
+
+  /// Shown as "- {value}" (Shako's "- 400 Max Mana").
+  final bool minus;
+  final bool percent;
+
+  /// As the item page shows it: "+ 10 Strength".
+  final String text;
+
+  /// The first level's value with its sign: the data writes some negatives
+  /// as "- {value}" = 400 and others as "- {value}" = -30.
+  num get value {
+    final v = values.isEmpty ? 0 : values.first;
+    return minus && v > 0 ? -v : v;
+  }
+
+  static ItemBonus? parse(String display, Object? value) {
+    if (!display.contains('{value}')) return null;
+    final values = [
+      // A list per level, or one string like "-30 / -60".
+      for (final s in asStringList(value))
+        for (final part in s.split('/'))
+          ?num.tryParse(part.replaceAll('%', '').trim()),
+    ];
+    if (values.isEmpty) return null;
+    final label = display
+        .replaceAll('{value}', ' ')
+        .replaceAll('%', ' ')
+        .replaceAll(':', ' ')
+        .replaceAll(RegExp(r'^\s*[+-]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim()
+        .toLowerCase();
+    return ItemBonus(label, values,
+        minus: display.trimLeft().startsWith('-'),
+        percent: display.contains('{value}%'),
+        text: display.replaceAll('{value}', joinLevels(value) ?? '').trim());
+  }
+}
+
 class ItemEffect {
   const ItemEffect(this.type, this.title, this.description);
   final String type; // active, passive, toggle, use, upgrade
@@ -651,6 +701,7 @@ class ItemData {
     this.healthCost,
     this.effects = const [],
     this.bonuses = const [],
+    this.bonusValues = const [],
     this.components = const [],
   });
 
@@ -671,6 +722,9 @@ class ItemData {
   final String? healthCost;
   final List<ItemEffect> effects;
   final List<String> bonuses; // "+ 10 Strength"
+
+  /// The same lines as numbers, for the hero page's items.
+  final List<ItemBonus> bonusValues;
   final List<String> components; // item keys
 
   /// Item keys this item builds into. Filled by the repository.
@@ -702,12 +756,14 @@ class ItemData {
     }
 
     final bonuses = <String>[];
+    final bonusValues = <ItemBonus>[];
     for (final a in (j['attrib'] as List? ?? const [])) {
       if (a is! Map) continue;
       final display = a['display'];
       final value = joinLevels(a['value']);
       if (display is! String || value == null) continue;
       bonuses.add(display.replaceAll('{value}', value).trim());
+      if (ItemBonus.parse(display, a['value']) case final b?) bonusValues.add(b);
     }
 
     final cd = j['cd'];
@@ -727,6 +783,7 @@ class ItemData {
       healthCost: hc is num && hc > 0 ? '$hc' : null,
       effects: effects,
       bonuses: bonuses,
+      bonusValues: bonusValues,
       components: asStringList(j['components']),
     );
   }
