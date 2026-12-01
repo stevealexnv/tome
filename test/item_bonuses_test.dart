@@ -28,12 +28,14 @@ void main() {
     universal = data.heroes.values.firstWhere((h) => h.primaryAttr == 'all');
   });
 
-  List<ItemData> items(List<String> keys) => [for (final k in keys) data.items[k]!];
+  List<ItemAtLevel> items(List<String> keys, {int? level}) => [
+        for (final k in keys) (item: data.items[k]!, level: levelOf(data.items[k]!, level)),
+      ];
 
   /// What [keys] change in [hero]'s numbers at level 1.
-  Map<String, num> gain(HeroData hero, List<String> keys, {String treads = 'str'}) {
+  Map<String, num> gain(HeroData hero, List<String> keys, {String treads = 'str', int? level}) {
     final before = hero.numbersAt(1);
-    final after = hero.numbersAt(1, mods: itemMods(hero, items(keys), treads: treads));
+    final after = hero.numbersAt(1, mods: itemMods(hero, items(keys, level: level), treads: treads));
     return {for (final k in after.keys) k: after[k]! - (before[k] ?? 0)};
   }
 
@@ -102,9 +104,47 @@ void main() {
   test('what Tome can pick and what it leaves out', () {
     expect(canPickItem(data.items['heart']!), isTrue);
     expect(canPickItem(data.items['blink']!), isFalse); // no stats
-    expect(data.items.values.where((i) => i.key.startsWith('enhancement_')).where(canPickItem), isEmpty);
+    expect(canPickItem(data.items['enhancement_brawny']!), isTrue);
+    expect(isEnchantment(data.items['enhancement_brawny']!) && !isNeutralItem(data.items['enhancement_brawny']!), isTrue);
     expect(uncountedLines(data.items['kaya']!, axe), contains(startsWith('+ ')));
     expect(uncountedLines(data.items['dragon_lance']!, axe), isEmpty); // the ranged line isn't Axe's
+  });
+
+  test('Dagon 1-5 and the like: the level their key names', () {
+    expect(data.items['dagon_3']!.keyLevel, 3);
+    expect(data.items['dagon']!.keyLevel, 1);
+    expect(hasLevelChoice(data.items['dagon_3']!), isFalse);
+    final all = data.items['dagon_3']!.bonusValues.firstWhere((b) => b.label == 'all attributes');
+    expect(gain(axe, ['dagon_3'])['str'], all.valueAt(3));
+    expect(gain(axe, ['dagon'])['str'], all.valueAt(1));
+    expect(all.valueAt(3), greaterThan(all.valueAt(1)));
+  });
+
+  test('enchantment tiers and artifact levels', () {
+    final brawny = data.items['enhancement_brawny']!;
+    expect((hasLevelChoice(brawny), brawny.levels), (true, 3));
+    final health = brawny.bonusValues.firstWhere((b) => b.label == 'health');
+    expect(gain(axe, ['enhancement_brawny'])['health'], health.valueAt(1));
+    expect(gain(axe, ['enhancement_brawny'], level: 3)['health'], health.valueAt(3));
+    // Lifesteal only from tier 3 (0 / 0 / 16%).
+    expect(gain(axe, ['enhancement_brawny'])['lifesteal'], 0);
+    expect(gain(axe, ['enhancement_brawny'], level: 3)['lifesteal'], greaterThan(0));
+    expect(hasLevelChoice(data.items['titan_sliver']!), isTrue);
+  });
+
+  test('percent of total: health, max mana, attack speed, Intelligence, BAT', () {
+    final base = axe.numbersAt(1);
+    num pct(String item, String label) =>
+        data.items[item]!.bonusValues.firstWhere((b) => b.percent && b.label == label).value;
+    final hulking = gain(axe, ['enhancement_hulking']);
+    expect(hulking['health'], closeTo(base['health']! * pct('enhancement_hulking', 'health') / 100, 1e-6));
+    expect(hulking['attack_speed'], closeTo(base['attack_speed']! * pct('enhancement_hulking', 'attack speed') / 100, 1e-6));
+    expect(gain(axe, ['enhancement_wise'])['mana'], closeTo(base['mana']! * pct('enhancement_wise', 'max mana') / 100, 1e-6));
+    final manic = pct('enhancement_manic', 'base attack time');
+    expect(manic, lessThan(0)); // "- 18% Base Attack Time"
+    expect(gain(axe, ['enhancement_manic'])['bat'], closeTo(base['bat']! * manic / 100, 1e-9));
+    final crude = gain(axe, ['enhancement_crude']);
+    expect(crude['int'], closeTo(base['int']! * pct('enhancement_crude', 'intelligence') / 100, 1e-9));
   });
 
   group('hero page', () {
@@ -135,6 +175,19 @@ void main() {
       expect(itemPicks.slotsOf('axe').first, 'heart');
       expect(find.text('STATS · WITH 1 ITEM'), findsOneWidget);
       expect(find.textContaining('${healthBefore + 800}'), findsWidgets);
+    });
+
+    testWidgets('an enchantment in its slot, at the tier chosen', (tester) async {
+      itemPicks.set('axe', ItemPicks.enchantmentSlot, 'enhancement_brawny');
+      await showAxe(tester);
+      expect(find.byTooltip('Brawny · Tier 1'), findsOneWidget);
+      await tester.tap(find.byTooltip('Brawny · Tier 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckedPopupMenuItem<String>, 'Tier 3'));
+      await tester.pumpAndSettle();
+      expect(itemPicks.levelAt('axe', ItemPicks.enchantmentSlot), 3);
+      expect(find.byTooltip('Brawny · Tier 3'), findsOneWidget);
+      expect(itemPicks.itemsAtLevel('axe', data).single.level, 3);
     });
 
     testWidgets('Power Treads shows its attribute choice; uncounted lines are listed', (tester) async {

@@ -255,6 +255,23 @@ class _HeroDetail extends StatelessWidget {
         for (final u in hero.aghs.where((u) => u.abilityKey == null))
           InfoCard(child: _AghsNote(upgrade: u, data: data, showSkill: true)),
       ],
+      // Abilities the hero's list leaves out: summons', souvenirs, and
+      // skills from Aghanim's upgrades (see GameData.fromRaw).
+      if (hero.otherAbilityKeys.isNotEmpty) ...[
+        const SectionTitle('Other abilities'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text("Summons', souvenirs and Aghanim's skills.", style: Theme.of(context).textTheme.bodySmall),
+        ),
+        for (final k in hero.otherAbilityKeys)
+          if (data.abilities[k] case final a?)
+            _AbilityCard(
+              ability: a,
+              data: data,
+              onTapTitle: () => onOpen(EntryRef(EntryKind.ability, a.key)),
+              onSearch: onSearch,
+            ),
+      ],
       RecentChanges.hero(hero, data, onOpen: onOpen),
     ]);
   }

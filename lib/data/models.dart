@@ -246,6 +246,15 @@ enum StatOp {
 
   /// Green Agility of value% of the Agility from levelling.
   baseAgilityPercent,
+
+  /// Max health, max mana, attack speed and Intelligence changed by
+  /// value% of their total, and base attack time by value% (neutral
+  /// enchantments: Hulking, Wise, Titanic, Crude, Manic).
+  healthPercent,
+  manaPercent,
+  attackSpeedPercent,
+  intelligencePercent,
+  batPercent,
 }
 
 /// One change to a hero's stats, from an ability buff (see ability_buffs.dart).
@@ -399,6 +408,11 @@ class HeroData {
   List<String> abilityKeys;
   List<Talent> talents;
 
+  /// Current abilities the hero's ability list leaves out: its summons'
+  /// (Spirit Bear's Demolish), souvenirs (Ringmaster), and ones its
+  /// Aghanim's upgrades grant or name. See [GameData.fromRaw].
+  List<String> otherAbilityKeys = [];
+
   /// Role -> level 1 to 3, strongest first ("Support": 2, "Carry": 1), from
   /// Valve's hero datafeed (see hero_feed.dart). Empty without it; [roles]
   /// still lists the roles then.
@@ -510,13 +524,16 @@ class HeroData {
     final strBase = attributeAt('str', level), agiBase = attributeAt('agi', level), intBase = attributeAt('int', level);
     final str = strBase + b('str') + b('all');
     final agi = agiBase + b('agi') + b('all') + agiBase * p(StatOp.baseAgilityPercent) / 100;
-    final intel = intBase + b('int') + b('all');
+    final intelFlat = intBase + b('int') + b('all');
+    final intel = intelFlat + intelFlat * p(StatOp.intelligencePercent) / 100;
     // Level 1 from Valve when there, else from the same formulas; then
     // what each attribute point gained since level 1 adds.
     final str1 = attributeAt('str', 1), agi1 = attributeAt('agi', 1), int1 = attributeAt('int', 1);
     num one(String k, num computed) => levelOne[k] ?? computed;
-    final health = one('health', n('base_health') + 20 * str1) + 20 * (str - str1) + b('health');
-    final mana = one('mana', n('base_mana') + 12 * int1) + 12 * (intel - int1) + b('mana');
+    final health = (one('health', n('base_health') + 20 * str1) + 20 * (str - str1) + b('health')) *
+        (1 + p(StatOp.healthPercent) / 100);
+    final mana = (one('mana', n('base_mana') + 12 * int1) + 12 * (intel - int1) + b('mana')) *
+        (1 + p(StatOp.manaPercent) / 100);
     final healthRegen = one('health_regen', n('base_health_regen') + 0.1 * str1) +
         0.1 * (str - str1) +
         b('health_regen') +
@@ -546,9 +563,10 @@ class HeroData {
     final damageBonus = damageBase + damageGreen;
     final armorGreen = (agi - agiBase) / 6 + b('armor');
     // dotaconstants' "base_attack_time" is the base attack speed.
-    final attackSpeed = n('base_attack_time') + agi + b('attack_speed');
-    // Set by an ability (Chemical Rage), then lowered by talents.
-    final bat = (setBat ?? n('attack_rate')) + b('bat');
+    final attackSpeed = (n('base_attack_time') + agi + b('attack_speed')) * (1 + p(StatOp.attackSpeedPercent) / 100);
+    // Set by an ability (Chemical Rage), then lowered by talents and
+    // enchantments (Crude: -7%).
+    final bat = (setBat ?? n('attack_rate')) * (1 + p(StatOp.batPercent) / 100) + b('bat');
     num stack(num base, List<num>? extra) {
       var remaining = 100 - base;
       for (final e in extra ?? const <num>[]) {
@@ -654,8 +672,11 @@ class ItemBonus {
 
   /// The first level's value with its sign: the data writes some negatives
   /// as "- {value}" = 400 and others as "- {value}" = -30.
-  num get value {
-    final v = values.isEmpty ? 0 : values.first;
+  num get value => valueAt(1);
+
+  /// The value at item [level] (1-based; the last one past the end).
+  num valueAt(int level) {
+    final v = values.isEmpty ? 0 : values[(level - 1).clamp(0, values.length - 1)];
     return minus && v > 0 ? -v : v;
   }
 
@@ -733,6 +754,22 @@ class ItemData {
 
   /// Item keys this item builds into. Filled by the repository.
   List<String> usedIn = [];
+
+  /// How many levels its bonus lines have values for (1 for most items;
+  /// enchantment tiers, neutral artifact levels, Dagon's 5).
+  int get levels => bonusValues.fold(1, (n, b) => b.values.length > n ? b.values.length : n);
+
+  /// For items whose levels are separate items (dagon_3, necronomicon_2,
+  /// diffusal_blade_2), the level the key names; else null. Their data
+  /// lists every level's values.
+  int? get keyLevel {
+    if (levels < 2) return null;
+    final m = RegExp(r'_(\d)$').firstMatch(key);
+    return m == null ? (_hasLevelledSiblings ? 1 : null) : int.parse(m[1]!);
+  }
+
+  /// Dagon and Necronomicon level 1 have no "_1" in their keys.
+  bool get _hasLevelledSiblings => const {'dagon', 'necronomicon', 'diffusal_blade'}.contains(key);
 
   bool get isNeutralOrSpecial => cost <= 0;
 
@@ -836,11 +873,32 @@ class GameData {
   /// Ability keys to the game's ability ids (dotaconstants' ability_ids.json).
   final Map<String, int> abilityIds;
 
-  /// What each patch changed for [hero]: its own notes, talents and abilities.
+  /// What each patch changed for [hero]: its own notes, talents and
+  /// abilities, and its units' (Valve lists Spirit Bear as its own entry,
+  /// matched here by its abilities' keys).
   List<(PatchNotes, HeroChanges)> heroChanges(HeroData hero) => [
         for (final p in patchNotes)
-          if (p.heroes[hero.id] case final c?) (p, c),
+          if (_merge([
+            ?p.heroes[hero.id],
+            for (final MapEntry(key: id, value: c) in p.heroes.entries)
+              if (heroesById[id] == null &&
+                  c.abilities.isNotEmpty &&
+                  c.abilities.every((a) => a.abilityKey?.startsWith('${hero.key}_') ?? false))
+                c,
+          ])
+              case final c?)
+            (p, c),
       ];
+
+  static HeroChanges? _merge(List<HeroChanges> parts) => switch (parts) {
+        [] => null,
+        [final one] => one,
+        _ => HeroChanges(
+            hero: [for (final c in parts) ...c.hero],
+            talents: [for (final c in parts) ...c.talents],
+            abilities: [for (final c in parts) ...c.abilities],
+          ),
+      };
 
   List<(PatchNotes, List<PatchNote>)> itemChanges(ItemData item) => [
         for (final p in patchNotes)
@@ -952,6 +1010,40 @@ class GameData {
       hero.aghs = upgrades;
     }
 
+    final idToKey = parseAbilityIds(abilityIdsJson);
+    final notes = sortPatches([
+      for (final j in patchNotesJson) ?PatchNotes.fromJson(j, abilityKeys: idToKey),
+    ]);
+
+    // Abilities named after a hero but missing from its list: summons'
+    // abilities, Ringmaster's souvenirs, and skills Aghanim's upgrades
+    // grant. The data also keeps many removed abilities (Bloodseeker's
+    // Blood Mist), so one only counts as current when the hero's
+    // Aghanim's text names it or recent patch notes list it under the hero.
+    // Under any entry: Valve lists Spirit Bear as its own "hero" (1961);
+    // the key's prefix says whose it is.
+    final noted = <String>{
+      for (final p in notes)
+        for (final c in p.heroes.values)
+          for (final a in c.abilities) ?a.abilityKey,
+    };
+    final heroKeys = heroes.keys.toList()..sort((a, b) => b.length.compareTo(a.length)); // longest prefix first
+    for (final MapEntry(:key, value: a) in allAbilities.entries) {
+      if (abilities.containsKey(key) || key.startsWith('special_bonus')) continue;
+      if ((a.description ?? '').trim().isEmpty) continue;
+      final hero = heroes[heroKeys.where((h) => key.startsWith('${h}_')).firstOrNull];
+      if (hero == null) continue;
+      // Shadowraze 2 and 3 are folded into one card on purpose.
+      final names = [for (final k in [...hero.abilityKeys, ...hero.otherAbilityKeys]) abilities[k]!.name];
+      if (names.contains(a.name)) continue;
+      final nameWord = RegExp('\\b${RegExp.escape(a.name)}\\b');
+      final named = hero.aghs.any((u) => u.skillName == a.name || nameWord.hasMatch(u.description));
+      if (!named && !noted.contains(key)) continue;
+      a.heroKey = hero.key;
+      abilities[key] = a;
+      hero.otherAbilityKeys.add(key);
+    }
+
     final items = <String, ItemData>{};
     itemsJson.forEach((k, v) {
       if (v is! Map<String, dynamic>) return;
@@ -969,15 +1061,12 @@ class GameData {
 
     _applyHeroStats(heroes, heroStatsJson);
 
-    final idToKey = parseAbilityIds(abilityIdsJson);
     return GameData(
       heroes: heroes,
       items: items,
       abilities: abilities,
       patch: latestPatch(patchJson),
-      patchNotes: sortPatches([
-        for (final j in patchNotesJson) ?PatchNotes.fromJson(j, abilityKeys: idToKey),
-      ]),
+      patchNotes: notes,
       abilityIds: {for (final MapEntry(:key, :value) in idToKey.entries) value: key},
     );
   }
