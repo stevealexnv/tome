@@ -204,10 +204,10 @@ class ItemSlots extends StatelessWidget {
           padding: const EdgeInsets.only(top: 6),
           child: Text('Not in the stats: ${uncounted.join(', ')}', style: t.bodySmall),
         ),
-      if (items.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Text("Items' stat bonuses count in the stats above. Actives and auras don't.",
+          child: Text("Items' stat bonuses count in the stats above. Actives and auras don't (Assault Cuirass's armor aura, "
+              "Black King Bar's active).",
               style: t.bodySmall),
         ),
     ]);

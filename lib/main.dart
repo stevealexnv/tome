@@ -1,9 +1,15 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
+import 'data/app_updates.dart';
 import 'data/image_store.dart';
 import 'data/models.dart';
 import 'data/repository.dart';
 import 'desktop/desktop_shell.dart';
+import 'desktop/open_url.dart';
 import 'search/search_index.dart';
 import 'settings/settings_controller.dart';
 import 'settings/settings_store.dart';
@@ -16,6 +22,13 @@ import 'voice/voice_player.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Settings → About → Open-source licenses: the bundled game data's too.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(
+      ['dotaconstants (game data)'],
+      await rootBundle.loadString('assets/data/LICENSE-dotaconstants.txt'),
+    );
+  });
   final store = SettingsStore();
   final settings = await store.load();
   final shell = isDesktop ? DesktopShell.instance : null;
@@ -79,10 +92,12 @@ class _TomeAppState extends State<TomeApp> {
       }
     };
     _load();
+    _recheck = Timer.periodic(const Duration(hours: 6), (_) => _checkForUpdates());
   }
 
   @override
   void dispose() {
+    _recheck?.cancel();
     _settings.removeListener(_onSettingsChanged);
     _settings.dispose();
     super.dispose();
@@ -164,8 +179,24 @@ class _TomeAppState extends State<TomeApp> {
   }
 
   Future<void> _checkForUpdates() async {
+    _checkForAppUpdate();
     if (await _repo.checkForUpdates()) await _load(afterUpdate: true);
   }
+
+  /// Tome itself: tells once about each newer release on GitHub.
+  Future<void> _checkForAppUpdate() async {
+    final release = await AppUpdates.instance.check();
+    if (release == null || !mounted) return;
+    _messenger.currentState?.showSnackBar(SnackBar(
+      content: Text('Tome ${release.version} is out.'),
+      duration: const Duration(seconds: 10),
+      action: SnackBarAction(label: 'Get it', onPressed: () => openUrl(release.url)),
+    ));
+  }
+
+  /// Tome often stays in the tray for days: the checks run again every few
+  /// hours (each still asks at most once a day).
+  Timer? _recheck;
 
   @override
   Widget build(BuildContext context) {

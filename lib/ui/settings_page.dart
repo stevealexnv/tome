@@ -3,8 +3,10 @@ import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_info.dart';
+import '../data/app_updates.dart';
 import '../data/repository.dart';
 import '../desktop/desktop_shell.dart';
+import '../desktop/open_url.dart';
 import '../settings/settings_controller.dart';
 import 'theme.dart';
 
@@ -629,27 +631,87 @@ String _formatDate(DateTime? d) {
 class _AboutSection extends StatelessWidget {
   const _AboutSection();
 
+  static const _credits = [
+    ('dotaconstants', 'https://github.com/odota/dotaconstants', 'heroes, items, abilities and talents (MIT license)'),
+    ('OpenDota', 'https://www.opendota.com', 'pro matches, live games, drafts and scoreboards'),
+    ("Valve's Dota 2 datafeed", 'https://www.dota2.com', 'hero stats and roles, patch notes, and the images'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    Widget link(String label, String url) => InkWell(
+          onTap: () => openUrl(url),
+          child: Text(label, style: t.bodySmall?.copyWith(color: TomeColors.mana, decoration: TextDecoration.underline)),
+        );
+
     return _Card(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Tome $appVersion', style: t.titleMedium),
+        Row(children: [
+          Expanded(child: Text('Tome $appVersion', style: t.titleMedium)),
+          link('Source on GitHub', 'https://github.com/$releasesRepo'),
+        ]),
         const SizedBox(height: 6),
         Text('Instant search for Dota 2 heroes, items and abilities.', style: t.bodySmall),
-        const SizedBox(height: 10),
-        Text(
-          'Game data from the open-source dotaconstants project (github.com/odota/dotaconstants). '
-          'Images load from Valve\'s servers.',
-          style: t.bodySmall,
-        ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
+        const _UpdateRow(),
+        const SizedBox(height: 12),
+        Text('Data and images', style: t.titleSmall),
+        const SizedBox(height: 4),
+        for (final (name, url, what) in _credits)
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              link(name, url),
+              Text(': $what', style: t.bodySmall),
+            ]),
+          ),
+        const SizedBox(height: 12),
         Text(
           'Tome is a fan-made tool and is not affiliated with or endorsed by Valve. '
-          'Dota 2 is a trademark of Valve Corporation.',
+          'Dota 2 is a trademark of Valve Corporation. Tome never reads the running game; '
+          'voice lines are copied from your own Dota 2 install only when you press Import.',
           style: t.bodySmall,
         ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => showLicensePage(context: context, applicationName: 'Tome', applicationVersion: appVersion),
+            child: const Text('Open-source licenses'),
+          ),
+        ),
       ]),
+    );
+  }
+}
+
+/// "Tome 0.4.1 is out" with a link to its release, or that this is the
+/// newest (as of the last daily check).
+class _UpdateRow extends StatelessWidget {
+  const _UpdateRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return ListenableBuilder(
+      listenable: AppUpdates.instance,
+      builder: (context, _) {
+        final newer = AppUpdates.instance.newer;
+        if (newer == null) return Text('You have the newest version Tome knows of.', style: t.bodySmall);
+        return Row(children: [
+          const Icon(Icons.new_releases_outlined, size: 18, color: TomeColors.gold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text('Tome ${newer.version} is out.',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: TomeColors.gold)),
+          ),
+          FilledButton(
+            onPressed: () => openUrl(newer.url),
+            child: const Text('Get it'),
+          ),
+        ]);
+      },
     );
   }
 }
