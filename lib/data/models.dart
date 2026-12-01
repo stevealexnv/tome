@@ -2,6 +2,10 @@
 // Pure Dart (no Flutter imports) so it can run in a background isolate
 // and in plain unit tests.
 
+import 'patch_notes.dart';
+
+export 'patch_notes.dart';
+
 /// What a page shows: a hero, item or ability, two heroes compared, pro
 /// matches (key: '' for all tournaments, or one league's id) or one pro
 /// match (key: its match id).
@@ -815,6 +819,8 @@ class GameData {
     required this.items,
     required this.abilities,
     this.patch,
+    this.patchNotes = const [],
+    this.abilityIds = const {},
   });
 
   final Map<String, HeroData> heroes;
@@ -823,6 +829,29 @@ class GameData {
 
   /// The game patch this data is for, like "7.42". Null if unknown.
   final String? patch;
+
+  /// The last few patches' notes from Valve, newest first (patch_notes.dart).
+  final List<PatchNotes> patchNotes;
+
+  /// Ability keys to the game's ability ids (dotaconstants' ability_ids.json).
+  final Map<String, int> abilityIds;
+
+  /// What each patch changed for [hero]: its own notes, talents and abilities.
+  List<(PatchNotes, HeroChanges)> heroChanges(HeroData hero) => [
+        for (final p in patchNotes)
+          if (p.heroes[hero.id] case final c?) (p, c),
+      ];
+
+  List<(PatchNotes, List<PatchNote>)> itemChanges(ItemData item) => [
+        for (final p in patchNotes)
+          if (p.items[item.id] case final n?) (p, n),
+      ];
+
+  List<(PatchNotes, List<PatchNote>)> abilityChanges(AbilityData ability) => [
+        if (abilityIds[ability.key] case final id?)
+          for (final p in patchNotes)
+            if (p.abilities[id] case final n?) (p, n),
+      ];
 
   /// Heroes and items by the numbers match data uses.
   late final Map<int, HeroData> heroesById = {for (final h in heroes.values) h.id: h};
@@ -847,6 +876,8 @@ class GameData {
     Object? patchJson,
     Object? aghsJson,
     Object? heroStatsJson,
+    Object? abilityIdsJson,
+    List<Object?> patchNotesJson = const [],
   }) {
     final heroes = <String, HeroData>{};
     for (final v in heroesJson.values) {
@@ -938,7 +969,17 @@ class GameData {
 
     _applyHeroStats(heroes, heroStatsJson);
 
-    return GameData(heroes: heroes, items: items, abilities: abilities, patch: latestPatch(patchJson));
+    final idToKey = parseAbilityIds(abilityIdsJson);
+    return GameData(
+      heroes: heroes,
+      items: items,
+      abilities: abilities,
+      patch: latestPatch(patchJson),
+      patchNotes: sortPatches([
+        for (final j in patchNotesJson) ?PatchNotes.fromJson(j, abilityKeys: idToKey),
+      ]),
+      abilityIds: {for (final MapEntry(:key, :value) in idToKey.entries) value: key},
+    );
   }
 }
 

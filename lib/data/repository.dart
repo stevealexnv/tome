@@ -74,14 +74,21 @@ class PatchInfo {
 /// (dota2.com/datafeed/patchnoteslist), which, unlike dotaconstants' list,
 /// has the letter patches. Null if the answer isn't what Tome expects.
 ({String name, DateTime released})? latestValvePatch(Object? json) {
-  if (json is! Map || json['patches'] is! List) return null;
-  ({String name, DateTime released})? best;
-  for (final p in json['patches'] as List) {
-    if (p is! Map || p['patch_number'] is! String || p['patch_timestamp'] is! num) continue;
-    final t = DateTime.fromMillisecondsSinceEpoch((p['patch_timestamp'] as num).toInt() * 1000, isUtc: true);
-    if (best == null || t.isAfter(best.released)) best = (name: p['patch_number'] as String, released: t);
-  }
-  return best;
+  final all = valvePatches(json);
+  return all.isEmpty ? null : all.last;
+}
+
+/// Every patch in Valve's patch list, oldest first.
+List<({String name, DateTime released})> valvePatches(Object? json) {
+  if (json is! Map || json['patches'] is! List) return const [];
+  return [
+    for (final p in json['patches'] as List)
+      if (p is Map && p['patch_number'] is String && p['patch_timestamp'] is num)
+        (
+          name: p['patch_number'] as String,
+          released: DateTime.fromMillisecondsSinceEpoch((p['patch_timestamp'] as num).toInt() * 1000, isUtc: true),
+        ),
+  ]..sort((a, b) => a.released.compareTo(b.released));
 }
 
 /// Loads game data. Uses downloaded patch data when present, otherwise the
@@ -100,7 +107,14 @@ class DataRepository {
   /// The patch list and the Aghanim's Scepter/Shard descriptions. Optional
   /// on disk: data downloaded by older versions of Tome doesn't have them,
   /// so the bundled copies stand in until the next update.
-  static const _optionalFiles = ['patch', 'aghs_desc'];
+  static const _optionalFiles = ['patch', 'aghs_desc', 'ability_ids'];
+
+  /// Valve's notes for the last few patches, one file per patch, in this
+  /// folder of the data folder (see patch_notes.dart).
+  static const _notesDir = 'patch_notes';
+  static const notesKept = 5;
+  static String _notesUrl(String patch) =>
+      'https://www.dota2.com/datafeed/patchnotes?version=${Uri.encodeQueryComponent(patch)}&language=english';
   /// Level 1 health/mana and role levels from Valve's hero datafeed (see
   /// hero_feed.dart). Not from dotaconstants: refreshed after its data
   /// changes, bundled copy until then.
@@ -129,7 +143,61 @@ class DataRepository {
     for (final f in [..._optionalFiles, _heroStats]) {
       raw[f] = await _readOptional(f);
     }
-    return Isolate.run(() => _parse(raw));
+    final notes = await _readNotes();
+    return Isolate.run(() => _parse(raw, notes));
+  }
+
+  /// The saved patch notes, one JSON text per patch. None until the first
+  /// update check downloads them.
+  Future<List<String>> _readNotes() async {
+    try {
+      final dir = Directory('${(await _dataDir()).path}${Platform.pathSeparator}$_notesDir');
+      if (!await dir.exists()) return const [];
+      return [
+        await for (final f in dir.list())
+          if (f is File && f.path.endsWith('.json')) await f.readAsString(),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Keeps the notes of Valve's last [notesKept] patches in the notes
+  /// folder: each is downloaded once, and the newest again on every check,
+  /// since Valve fixes its notes after release. Older patches' files are
+  /// removed. True when a file changed. A failed download keeps what's
+  /// saved.
+  Future<bool> _updateNotes(Directory dataDir, List<({String name, DateTime released})> patches) async {
+    if (patches.isEmpty) return false;
+    final dir = Directory('${dataDir.path}${Platform.pathSeparator}$_notesDir');
+    await dir.create(recursive: true);
+    final kept = patches.skip(patches.length > notesKept ? patches.length - notesKept : 0).toList();
+    File fileOf(String patch) => File('${dir.path}${Platform.pathSeparator}${patch.replaceAll(RegExp(r'[^0-9A-Za-z.]'), '_')}.json');
+    var changed = false;
+    for (final p in kept) {
+      final file = fileOf(p.name);
+      final saved = await file.exists() ? await file.readAsString() : null;
+      if (saved != null && p != kept.last) continue;
+      try {
+        final res = await _client.get(Uri.parse(_notesUrl(p.name))).timeout(const Duration(seconds: 30));
+        if (res.statusCode != 200) continue;
+        final body = utf8.decode(res.bodyBytes);
+        final j = jsonDecode(body);
+        if (j is! Map || j['patch_number'] != p.name) continue; // not this patch's notes
+        if (body != saved) {
+          await file.writeAsString(body);
+          changed = true;
+        }
+      } catch (_) {} // keep the saved copy, try again next check
+    }
+    final keep = {for (final p in kept) fileOf(p.name).path};
+    await for (final f in dir.list()) {
+      if (f is File && f.path.endsWith('.json') && !keep.contains(f.path)) {
+        await f.delete();
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   /// An optional file: the downloaded copy if there is one, else bundled.
@@ -179,6 +247,7 @@ class DataRepository {
   /// changes costs a few tiny requests instead of the whole 9 MB. Returns
   /// true when new data was saved, so the caller can reload.
   Future<bool> checkForUpdates({bool force = false}) async {
+    var notesChanged = false;
     try {
       final dir = await _dataDir();
       await dir.create(recursive: true);
@@ -190,7 +259,10 @@ class DataRepository {
         }
       }
 
-      final patches = await _checkPatches(dir);
+      final (patches, valveList) = await _checkPatches(dir);
+      // Patch notes come from Valve, not GitHub, so they update even when
+      // the data download below fails.
+      notesChanged = await _updateNotes(dir, valveList);
 
       // The copy in use: downloaded files, else the bundled ones.
       final current = await _readDownloaded() ?? await _readBundled();
@@ -220,7 +292,7 @@ class DataRepository {
           newTags[f] = tag;
           continue;
         }
-        if (res.statusCode != 200) return false;
+        if (res.statusCode != 200) return notesChanged;
         final body = utf8.decode(res.bodyBytes);
         jsonDecode(body); // throws if the file is broken
         fresh[f] = body;
@@ -267,9 +339,9 @@ class DataRepository {
         }
       }
       await stamp.writeAsString(DateTime.now().toIso8601String());
-      return changed || statsUpdated;
+      return changed || statsUpdated || notesChanged;
     } catch (_) {
-      return false; // offline or GitHub unreachable: keep current data
+      return notesChanged; // offline or GitHub unreachable: keep current data (new notes still count)
     }
   }
 
@@ -277,7 +349,9 @@ class DataRepository {
   /// changed, and saves the answers in patches.json. Neither stops the data
   /// check if it fails: without Valve's answer the saved one stays; without
   /// the data's date Tome doesn't say the data is behind.
-  Future<PatchInfo?> _checkPatches(Directory dir) async {
+  /// Also returns Valve's whole patch list (empty if it couldn't be had),
+  /// for the patch notes.
+  Future<(PatchInfo?, List<({String name, DateTime released})>)> _checkPatches(Directory dir) async {
     final file = File('${dir.path}${Platform.pathSeparator}patches.json');
     PatchInfo? saved;
     try {
@@ -293,8 +367,9 @@ class DataRepository {
       }
     }
 
-    final valve = latestValvePatch(await getJson(_valvePatches));
-    if (valve == null) return saved;
+    final all = valvePatches(await getJson(_valvePatches));
+    if (all.isEmpty) return (saved, all);
+    final valve = all.last;
     DateTime? dataChanged;
     if (await getJson(_sourceCommits) case [{'commit': {'committer': {'date': final String date}}}, ...]) {
       dataChanged = DateTime.tryParse(date);
@@ -303,7 +378,7 @@ class DataRepository {
     try {
       await file.writeAsString(jsonEncode(info.toJson()));
     } catch (_) {}
-    return info;
+    return (info, all);
   }
 
   Future<DataStatus> status() async {
@@ -340,7 +415,7 @@ class DataRepository {
   }
 }
 
-GameData _parse(Map<String, String> raw) {
+GameData _parse(Map<String, String> raw, List<String> notes) {
   Map<String, dynamic> j(String f) => jsonDecode(raw[f]!) as Map<String, dynamic>;
   return GameData.fromRaw(
     heroesJson: j('heroes'),
@@ -350,5 +425,16 @@ GameData _parse(Map<String, String> raw) {
     patchJson: raw['patch'] == null ? null : jsonDecode(raw['patch']!),
     aghsJson: raw['aghs_desc'] == null ? null : jsonDecode(raw['aghs_desc']!),
     heroStatsJson: raw['hero_stats'] == null ? null : jsonDecode(raw['hero_stats']!),
+    abilityIdsJson: raw['ability_ids'] == null ? null : jsonDecode(raw['ability_ids']!),
+    patchNotesJson: [for (final n in notes) ?_tryDecode(n)],
   );
+}
+
+/// A saved file that doesn't parse is skipped, not fatal.
+Object? _tryDecode(String s) {
+  try {
+    return jsonDecode(s);
+  } catch (_) {
+    return null;
+  }
 }

@@ -18,6 +18,9 @@ void main() {
   late DateTime valveReleased; // Valve's newest patch, "7.42a"
   late DateTime? dataCommitted; // dotaconstants' last data commit
   late int heroFeedRequests;
+  late List<String> notesAsked; // patch notes asked for, by version
+  late List<String> olderPatches; // in Valve's list before 7.42
+  late bool notesOnline; // Valve answers patch notes requests
 
   String etagOf(String body) => '"${body.hashCode}"';
 
@@ -25,9 +28,12 @@ void main() {
     valveReleased = DateTime.utc(2026, 11, 25);
     dataCommitted = DateTime.utc(2026, 11, 18);
     heroFeedRequests = 0;
+    notesAsked = [];
+    olderPatches = [];
+    notesOnline = false;
     dir = Directory.systemTemp.createTempSync('tome_repo_test');
     remote = {
-      for (final f in ['heroes', 'items', 'abilities', 'hero_abilities', 'patch', 'aghs_desc'])
+      for (final f in ['heroes', 'items', 'abilities', 'hero_abilities', 'patch', 'aghs_desc', 'ability_ids'])
         f: File('assets/data/$f.json').readAsStringSync(),
     };
     asked = [];
@@ -43,6 +49,8 @@ void main() {
             return http.Response(
                 jsonEncode({
                   'patches': [
+                    for (final (i, name) in olderPatches.indexed)
+                      {'patch_number': name, 'patch_timestamp': DateTime.utc(2026, 1, 1 + i).millisecondsSinceEpoch ~/ 1000},
                     {'patch_number': '7.42', 'patch_timestamp': DateTime.utc(2026, 11, 18).millisecondsSinceEpoch ~/ 1000},
                     {'patch_number': '7.42a', 'patch_timestamp': valveReleased.millisecondsSinceEpoch ~/ 1000},
                   ],
@@ -61,6 +69,12 @@ void main() {
                   },
                 ]),
                 200);
+          }
+          if (path.endsWith('/patchnotes')) {
+            final v = req.url.queryParameters['version']!;
+            notesAsked.add(v);
+            if (!notesOnline) return http.Response('', 503);
+            return http.Response(jsonEncode({'patch_number': v, 'patch_timestamp': 0, 'heroes': [], 'items': []}), 200);
           }
           if (path.endsWith('/herodata')) {
             heroFeedRequests++;
@@ -88,12 +102,12 @@ void main() {
     remote['items'] = remote['items']!.replaceFirst('{', '{"new_item":{"dname":"New Item"},');
     expect(await repo().checkForUpdates(force: true), isTrue);
     expect(saved('items') && saved('heroes'), isTrue);
-    expect(bodies, 6);
+    expect(bodies, 7);
 
     asked.clear();
     bodies = 0;
     expect(await repo().checkForUpdates(force: true), isFalse);
-    expect(asked, hasLength(6));
+    expect(asked, hasLength(7));
     expect(asked.every((a) => a.$2 != null), isTrue); // every file asked "changed since?"
     expect(bodies, 0); // and none sent again
   });
@@ -109,6 +123,43 @@ void main() {
     expect(File('${dir.path}/abilities.json').readAsStringSync(), contains('new_ability'));
     // The others are still there, unchanged.
     expect(File('${dir.path}/patch.json').readAsStringSync(), contains('9.99'));
+  });
+
+  group('patch notes', () {
+    setUp(() => notesOnline = true);
+
+    List<String> saved() => [
+          for (final f in Directory('${dir.path}/patch_notes').listSync())
+            f.uri.pathSegments.last.replaceAll('.json', ''),
+        ]..sort();
+
+    test('the last 5 patches are kept, and loaded with the data', () async {
+      olderPatches = ['7.41c', '7.41d', '7.41e', '7.41f'];
+      expect(await repo().checkForUpdates(force: true), isTrue); // new notes: reload
+      expect(saved(), ['7.41d', '7.41e', '7.41f', '7.42', '7.42a']);
+      final data = await repo().load();
+      expect([for (final p in data.patchNotes) p.patch], hasLength(5));
+    });
+
+    test('new notes count even when GitHub fails, so the app reloads them', () async {
+      remote.remove('heroes'); // the data download throws
+      expect(await repo().checkForUpdates(force: true), isTrue);
+      expect(saved(), ['7.42', '7.42a']);
+    });
+
+    test('only the newest is downloaded again; a new patch drops the oldest', () async {
+      olderPatches = ['7.41e', '7.41f'];
+      await repo().checkForUpdates(force: true);
+      notesAsked.clear();
+      expect(await repo().checkForUpdates(force: true), isFalse); // nothing changed
+      expect(notesAsked, ['7.42a']); // Valve may still fix its newest notes
+
+      olderPatches = ['7.41c', '7.41d', '7.41e', '7.41f'];
+      notesAsked.clear();
+      await repo().checkForUpdates(force: true);
+      expect(notesAsked, ['7.41d', '7.42a']); // 7.41c is too old to keep
+      expect(saved(), ['7.41d', '7.41e', '7.41f', '7.42', '7.42a']);
+    });
   });
 
   group("Valve's patch list", () {

@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../voice/voice_player.dart';
 import 'compare_view.dart';
 import 'item_slots.dart';
+import 'patch_notes_view.dart';
 import 'pro_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -254,6 +255,7 @@ class _HeroDetail extends StatelessWidget {
         for (final u in hero.aghs.where((u) => u.abilityKey == null))
           InfoCard(child: _AghsNote(upgrade: u, data: data, showSkill: true)),
       ],
+      RecentChanges.hero(hero, data, onOpen: onOpen),
     ]);
   }
 }
@@ -1031,6 +1033,7 @@ class _AbilityDetail extends StatelessWidget {
           talents: hero == null ? const [] : talentPicks.counted(hero, heroLevel.value),
         ),
       ),
+      RecentChanges.ability(ability, data),
       if (ability.lore != null) ...[
         const SectionTitle('Lore'),
         Text(ability.lore!, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
@@ -1124,6 +1127,7 @@ class _ItemDetail extends StatelessWidget {
         const SectionTitle('Builds into'),
         Wrap(spacing: 6, runSpacing: 6, children: [for (final u in usedIn) itemPill(u)]),
       ],
+      RecentChanges.item(item, data),
       if (item.lore != null) ...[
         const SectionTitle('Lore'),
         Text(item.lore!, style: t.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
