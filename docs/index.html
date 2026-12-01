@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tome · Dota 2 reference for Windows</title>
+  <meta name="description" content="Press a shortcut from anywhere, type a few letters, and get any Dota 2 hero, item or ability. Free, offline, for Windows.">
+  <link rel="icon" type="image/png" href="img/icon-32.png">
+  <meta property="og:title" content="Tome · Dota 2 reference for Windows">
+  <meta property="og:description" content="Press a shortcut from anywhere, type a few letters, and get any Dota 2 hero, item or ability.">
+  <meta property="og:image" content="https://stevealexnv.github.io/tome/img/hero.png">
+  <meta property="og:url" content="https://stevealexnv.github.io/tome/">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-high: #1f2630;
+      --border: #2b3440;
+      --text: #e6edf3;
+      --muted: #8b96a5;
+      --accent: #d8452e;
+      --gold: #e8b84a;
+      --mana: #4fa3e8;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    a { color: var(--mana); }
+    /* Side padding only: header, section and footer set their own top and bottom. */
+    .wrap { max-width: 1080px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
+
+    header { padding: 72px 0 40px; text-align: center; }
+    header img.logo { width: 112px; height: 112px; }
+    h1 { font-size: 48px; margin: 12px 0 4px; letter-spacing: -0.5px; }
+    .tagline { font-size: 20px; color: var(--muted); margin: 0 auto 28px; max-width: 640px; }
+    .download {
+      display: inline-block;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 18px;
+      padding: 14px 28px;
+      border-radius: 10px;
+    }
+    .download:hover { background: #e5533d; }
+    .small { color: var(--muted); font-size: 14px; margin-top: 12px; }
+    .small a { color: var(--muted); }
+
+    figure { margin: 0; }
+    .shot {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+    figcaption { color: var(--muted); font-size: 14px; text-align: center; margin-top: 10px; }
+
+    section { padding: 48px 0; }
+    h2 { font-size: 28px; margin: 0 0 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+    .card h3 { margin: 0 0 6px; font-size: 17px; }
+    .card p { margin: 0; color: var(--muted); font-size: 15px; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 760px) {
+      header { padding-top: 48px; }
+      h1 { font-size: 38px; }
+      .pair { grid-template-columns: 1fr; }
+    }
+
+    ol.steps { padding-left: 22px; margin: 0; }
+    ol.steps li { margin-bottom: 8px; }
+    kbd {
+      background: var(--surface-high);
+      border: 1px solid var(--border);
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      padding: 1px 6px;
+      font: 600 13px "Segoe UI", system-ui, sans-serif;
+    }
+    .note {
+      background: var(--surface);
+      border-left: 3px solid var(--gold);
+      border-radius: 6px;
+      padding: 12px 16px;
+      color: var(--muted);
+      font-size: 15px;
+      margin-top: 16px;
+    }
+    footer { border-top: 1px solid var(--border); padding: 28px 0 48px; color: var(--muted); font-size: 14px; }
+    footer p { margin: 6px 0; }
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <img class="logo" src="img/icon-256.png" alt="">
+    <h1>Tome</h1>
+    <p class="tagline">Press a shortcut from anywhere, even over the game, type a few letters, and get any Dota 2 hero, item or ability.</p>
+    <a class="download" href="https://github.com/stevealexnv/tome/releases/latest/download/Tome-Setup.exe">Download for Windows</a>
+    <p class="small">Free · Windows 10 and 11 · <a href="https://github.com/stevealexnv/tome/releases">All versions and what changed</a></p>
+  </header>
+
+  <div class="wrap">
+    <figure>
+      <img class="shot" src="img/hero.png" width="1264" height="812"
+           alt="Tome showing Axe at level 18 with Power Treads, Black King Bar, Blade Mail and Heart, his attributes, stats and talents">
+      <figcaption>Any hero at any level, with talents, items and abilities counted in the stats.</figcaption>
+    </figure>
+  </div>
+
+  <section class="wrap">
+    <h2>What's in it</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Instant search</h3>
+        <p>Typos and nicknames work: "bkb", "aghs", "am blink". Search by mechanic too: "stun", "silence item", "pierces debuff immunity".</p>
+      </div>
+      <div class="card">
+        <h3>Heroes at any level</h3>
+        <p>A level slider, talents (all eight at 30), Attribute Bonus points, abilities that change stats, and items with neutral artifacts and enchantments.</p>
+      </div>
+      <div class="card">
+        <h3>Abilities and items</h3>
+        <p>Full details, Aghanim's Scepter and Shard upgrades, health and mana costs, and learned talents shown right in the numbers.</p>
+      </div>
+      <div class="card">
+        <h3>Recent changes</h3>
+        <p>What the last five patches changed for each hero, item and ability, from Valve's patch notes.</p>
+      </div>
+      <div class="card">
+        <h3>Pro matches</h3>
+        <p>Games being played now and recent results by tournament, with drafts and full scoreboards.</p>
+      </div>
+      <div class="card">
+        <h3>Works offline</h3>
+        <p>Game data and images are saved on your PC and updated once a day, only when something changed.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <div class="pair">
+      <figure>
+        <img class="shot" src="img/compare.png" width="1264" height="812" loading="lazy"
+             alt="Axe and Sven compared side by side at level 18, the better value of each stat in green">
+        <figcaption>"axe vs sven": two heroes side by side at the same level.</figcaption>
+      </figure>
+      <figure>
+        <img class="shot" src="img/pro.png" width="1264" height="812" loading="lazy"
+             alt="Recent BLAST Slam IX series results, with each game's winner and length">
+        <figcaption>Recent pro results by tournament and series.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <h2>Install</h2>
+    <ol class="steps">
+      <li>Download <strong>Tome-Setup.exe</strong> with the button above and run it. It installs for your user only; no admin needed.</li>
+      <li>Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> to open Tome from anywhere. You can change the shortcut in Settings.</li>
+      <li>Tome tells you in Settings when a newer version is out. Running a newer installer updates it and keeps your settings.</li>
+    </ol>
+    <p class="note">Windows SmartScreen may say it doesn't recognise the app the first time, because the installer isn't code-signed. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+    <p class="note">Tome never reads the running game, its memory or live match data. Optional voice lines are copied from your own Dota 2 install, only when you press Import in Settings.</p>
+  </section>
+
+  <footer class="wrap">
+    <p>Data from <a href="https://github.com/odota/dotaconstants">dotaconstants</a>, <a href="https://www.opendota.com">OpenDota</a> and Valve's public Dota 2 datafeed.</p>
+    <p>Dota 2 is a trademark of Valve Corporation. Tome is a fan-made tool and is not affiliated with or endorsed by Valve.</p>
+    <p><a href="https://github.com/stevealexnv/tome">Source on GitHub</a> · Made by <a href="https://stevealexnv.github.io/">Steve Alex</a></p>
+  </footer>
+</body>
+</html>

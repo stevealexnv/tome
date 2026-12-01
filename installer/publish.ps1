@@ -30,7 +30,7 @@ try {
   $range = if ($previous) { "$previous..HEAD" } else { 'HEAD' }
   $titles = git log $range --no-merges --format='- %s' | Where-Object { $_ -notmatch '^- Version ' } | Select-Object -First 40
   $notes = @(
-    "Download **Tome-Setup-$version.exe** below and run it. It updates an existing install and keeps your settings.",
+    "Download **Tome-Setup-$version.exe** (or Tome-Setup.exe, the same file) below and run it. It updates an existing install and keeps your settings.",
     '',
     'Windows SmartScreen may warn the first time ("unrecognized app"): the installer is not code-signed. Choose More info, then Run anyway.',
     '',
@@ -40,9 +40,14 @@ try {
   $notesFile = New-TemporaryFile
   # UTF-8 without a byte order mark: GitHub would show the BOM as text.
   [IO.File]::WriteAllText($notesFile, $notes, (New-Object Text.UTF8Encoding $false))
-  gh release create $tag $installer --title "Tome $version" --notes-file $notesFile --target main
+  # The same installer again as Tome-Setup.exe: the web page's Download button
+  # links to releases/latest/download/Tome-Setup.exe, which needs a name that
+  # stays the same in every release.
+  $stable = Join-Path ([IO.Path]::GetTempPath()) 'Tome-Setup.exe'
+  Copy-Item $installer $stable -Force
+  gh release create $tag $installer $stable --title "Tome $version" --notes-file $notesFile --target main
   if ($LASTEXITCODE -ne 0) { throw 'gh release create failed.' }
-  Remove-Item $notesFile
+  Remove-Item $notesFile, $stable
   "Published $tag"
 } finally {
   Pop-Location
