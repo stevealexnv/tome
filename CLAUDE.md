@@ -29,6 +29,7 @@ Fast, offline Dota 2 reference app: press a global hotkey, type a few letters, g
 | `lib/settings/` | `settings.json` store and the controller the settings page uses |
 | `lib/desktop/desktop_shell.dart` | Everything desktop: frameless popup window, tray icon and menu, global hotkey, start with Windows. The only file that touches window/tray/hotkey packages |
 | `windows/runner/` | Single-instance mutex; `--hidden` skips the first show; no minimize/maximize/close button styles (Windows drew dead ones under Mica); always-dark frame |
+| `tools/icon/` | The icon's source: `tome.svg` (app icon: a closed tome on a dark tile) and `tome_tray.svg` (the tome alone, without fine lines, for 16 px). `make_icons.ps1` renders them with headless Edge and writes `windows/runner/resources/app_icon.ico` (16-256 px; also the installer's icon), `assets/tray/tray_icon.ico` and `.png`, and `tools/icon/tome.png` (1024 px). Edit the SVGs, run the script, then rebuild (the icon is compiled into the .exe) |
 | `installer/` | Inno Setup script (per-user install, no admin; uninstall removes the login entry, keeps settings and cached images) and `build.ps1` |
 
 ## Conventions and gotchas
