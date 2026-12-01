@@ -553,10 +553,8 @@ class _DataSectionState extends State<_DataSection> {
     setState(() {
       _checking = false;
       _status = after;
-      if (changed && after.newerPatch != null) {
-        _result = 'Updated hero stats for ${after.newerPatch} from Valve.';
-      } else if (changed) {
-        _result = after.patch == null ? 'Updated to the latest data.' : 'Updated to patch ${after.patch} data.';
+      if (changed) {
+        _result = '${updatedMessage(after)}.';
       } else if (after.lastChecked != null && after.lastChecked != before) {
         _result = after.newerPatch == null ? 'Already up to date.' : 'No new data yet.';
       } else {

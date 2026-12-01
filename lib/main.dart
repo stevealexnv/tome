@@ -119,10 +119,8 @@ class _TomeAppState extends State<TomeApp> {
       // data fix) saved images are also checked for redrawn art.
       ImageStore.instance.refresh(data.imageUrls, dataChanged: afterUpdate);
       if (afterUpdate) {
-        final patch = data.patch;
-        _messenger.currentState?.showSnackBar(SnackBar(
-          content: Text(patch == null ? 'Updated to the latest data' : 'Updated to patch $patch data'),
-        ));
+        final message = updatedMessage(await _repo.status());
+        _messenger.currentState?.showSnackBar(SnackBar(content: Text(message)));
       } else {
         _checkForUpdates();
         _offerVoiceImport();

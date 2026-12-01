@@ -1,0 +1,3 @@
+# Game data is compared byte for byte with GitHub's copy (repository.dart):
+# keep it exactly as downloaded, never with Windows line endings.
+assets/data/*.json -text

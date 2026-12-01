@@ -125,6 +125,15 @@ void main() {
     expect(File('${dir.path}/patch.json').readAsStringSync(), contains('9.99'));
   });
 
+  test('the message says what a check brought', () {
+    final now = DateTime(2026, 12, 2, 1);
+    final fresh = DataStatus(usingDownloaded: true, patch: '7.42', lastUpdated: now.subtract(const Duration(seconds: 20)));
+    expect(updatedMessage(fresh, now: now), 'Updated to patch 7.42 data');
+    // The game data is from an earlier day: only Valve's notes or stats came.
+    final old = DataStatus(usingDownloaded: true, patch: '7.42', lastUpdated: DateTime(2026, 11, 23));
+    expect(updatedMessage(old, now: now), 'Updated patch notes and hero stats from Valve');
+  });
+
   group('patch notes', () {
     setUp(() => notesOnline = true);
 

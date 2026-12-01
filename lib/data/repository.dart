@@ -39,6 +39,16 @@ class DataStatus {
   final DateTime? newerPatchReleased;
 }
 
+/// The message after a check that saved something: new game data from
+/// dotaconstants (its last_update is from this check), or only what comes
+/// from Valve (patch notes, hero stats).
+String updatedMessage(DataStatus s, {DateTime? now}) {
+  final updated = s.lastUpdated;
+  final dataNew = updated != null && (now ?? DateTime.now()).difference(updated) < const Duration(minutes: 5);
+  if (!dataNew) return 'Updated patch notes and hero stats from Valve';
+  return s.patch == null ? 'Updated to the latest data' : 'Updated to patch ${s.patch} data';
+}
+
 /// What the last check learned about patches: Valve's newest patch and when
 /// dotaconstants last changed its data. Saved as patches.json.
 class PatchInfo {
@@ -127,9 +137,11 @@ class DataRepository {
   /// patch.json leaves out.
   static const _valvePatches = 'https://www.dota2.com/datafeed/patchnoteslist?language=english';
 
-  /// The newest dotaconstants commit that touched the data, for its date.
+  /// The newest dotaconstants commit to abilities.json, for its date. Every
+  /// patch, letter patches too, changes that file; other data commits
+  /// (server lists, "update clusters") don't mean a patch arrived.
   static const _sourceCommits =
-      'https://api.github.com/repos/odota/dotaconstants/commits?path=build&per_page=1';
+      'https://api.github.com/repos/odota/dotaconstants/commits?path=build/abilities.json&per_page=1';
 
   Future<Directory> _dataDir() async {
     if (_dataDirOverride != null) return _dataDirOverride();
